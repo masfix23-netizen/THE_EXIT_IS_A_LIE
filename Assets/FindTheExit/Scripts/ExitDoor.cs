@@ -1,0 +1,147 @@
+using UnityEngine;
+
+namespace FindTheExit
+{
+    /// <summary>
+    /// A door you open with E. Look at it from close by and an E key icon appears under the
+    /// crosshair; press E and it swings open away from you. It closes again by itself once
+    /// you've walked through (or walked away). Put this on the hinge object; the door panel
+    /// (with a collider) is a child of it.
+    /// </summary>
+    public class ExitDoor : MonoBehaviour
+    {
+        public Transform player;
+        public KeyCode key = KeyCode.E;
+        [Tooltip("How far away you can open the door from.")]
+        public float reach = 2.3f;
+        [Tooltip("Closes once you're this far away on the far side of the door.")]
+        public float closeBehindDistance = 1.6f;
+        [Tooltip("Closes once you're this far away on either side.")]
+        public float closeDistance = 4.5f;
+        [Tooltip("Door width, used to find the middle of the door from the hinge.")]
+        public float width = 1.1f;
+        public float openAngle = -95f;
+        public float openSpeed = 1.6f;   // fraction of the swing per second
+        public float closeSpeed = 1.1f;
+
+        float amount;   // 0 = closed, 1 = fully open
+        int target;     // 0 or 1
+        float swingSign = 1f;
+        Quaternion closedRot;
+        Vector3 closedCenter;
+        bool initialised;
+        bool lookedAt;
+        float promptPop;
+        Camera cam;
+
+        static Texture2D keyIcon;
+
+        public bool IsClosed => amount <= 0.0001f && target == 0;
+        public Vector3 ClosedCenter { get { Init(); return closedCenter; } }
+
+        /// <summary>The hinge's forward direction when the door is shut.</summary>
+        public Vector3 ClosedForward
+        {
+            get
+            {
+                Init();
+                return (transform.parent != null ? transform.parent.rotation : Quaternion.identity) * closedRot * Vector3.forward;
+            }
+        }
+
+        void Awake() => Init();
+
+        void Init()
+        {
+            if (initialised) return;
+            initialised = true;
+            closedRot = transform.localRotation;
+            closedCenter = transform.position + transform.right * (width * 0.5f) + Vector3.up * 1.1f;
+        }
+
+        void Start()
+        {
+            if (player == null)
+            {
+                var fpc = FindObjectOfType<FirstPersonController>();
+                if (fpc != null) player = fpc.transform;
+            }
+            if (keyIcon == null) keyIcon = Resources.Load<Texture2D>("UI/KeyE");
+        }
+
+        void Update()
+        {
+            if (cam == null) cam = Camera.main;
+            lookedAt = false;
+
+            if (player != null)
+            {
+                float side = Vector3.Dot(player.position - closedCenter, ClosedForward);
+                Vector3 flat = player.position - closedCenter;
+                flat.y = 0f;
+                float dist = flat.magnitude;
+
+                if (amount <= 0.001f && target == 0)
+                {
+                    lookedAt = IsLookedAt();
+                    if (lookedAt && Input.GetKeyDown(key))
+                    {
+                        target = 1;
+                        swingSign = side < 0f ? 1f : -1f;   // swing away from the player
+                    }
+                }
+                else if (target == 1 && amount >= 1f)
+                {
+                    bool passedThrough = Mathf.Sign(side) == swingSign; // now on the side the door swung towards
+                    if ((passedThrough && dist > closeBehindDistance) || dist > closeDistance) target = 0;
+                }
+            }
+
+            float speed = target == 1 ? openSpeed : closeSpeed;
+            float next = Mathf.MoveTowards(amount, target, speed * Time.deltaTime);
+            if (!Mathf.Approximately(next, amount))
+            {
+                amount = next;
+                Apply();
+            }
+
+            promptPop = Mathf.MoveTowards(promptPop, lookedAt ? 1f : 0f, Time.deltaTime * 8f);
+        }
+
+        bool IsLookedAt()
+        {
+            if (cam == null) return false;
+            var ray = new Ray(cam.transform.position, cam.transform.forward);
+            if (Physics.Raycast(ray, out var hit, reach, ~0, QueryTriggerInteraction.Ignore))
+                return hit.collider.transform.IsChildOf(transform);
+            return false;
+        }
+
+        void Apply()
+        {
+            float eased = amount * amount * (3f - 2f * amount); // smooth ease in/out
+            transform.localRotation = closedRot * Quaternion.Euler(0f, openAngle * swingSign * eased, 0f);
+        }
+
+        void OnGUI()
+        {
+            if (promptPop <= 0f || keyIcon == null || Event.current.type != EventType.Repaint) return;
+            float t = promptPop;
+            float s = Screen.height * 0.06f * (0.8f + 0.2f * t);
+            var r = new Rect(Screen.width * 0.5f - s * 0.5f, Screen.height * 0.5f + Screen.height * 0.035f, s, s);
+            var prev = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, t);
+            GUI.DrawTexture(r, keyIcon, ScaleMode.ScaleToFit, true);
+            GUI.color = prev;
+        }
+
+        /// <summary>Snap the door shut instantly.</summary>
+        public void ResetClosed()
+        {
+            Init();
+            amount = 0f;
+            target = 0;
+            Apply();
+        }
+    }
+}
