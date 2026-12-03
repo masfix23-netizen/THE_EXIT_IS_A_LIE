@@ -508,7 +508,7 @@ namespace FindTheExit.EditorTools
         static GameObject Warehouse(string name, Transform parent, Vector3 pos, float facing, bool collider) =>
             Spawn(WarehousePack + "Individual/" + name + "/" + name + ".fbx", parent, pos, facing, cartoonScale, CartoonFront, collider, warehouseAtlas, null);
 
-        static float ComputeCartoonScale()
+        internal static float ComputeCartoonScale()
         {
             // The README says the desk is 1.5 m wide. Measure it so the import scale doesn't matter.
             var b = Measure(OfficePack + "Individual/Desk/Desk.fbx");
@@ -516,7 +516,7 @@ namespace FindTheExit.EditorTools
             return w > 0.0001f ? 1.5f / w : 1f;
         }
 
-        static float FitScale(string path, float width = 0f, float height = 0f)
+        internal static float FitScale(string path, float width = 0f, float height = 0f)
         {
             var b = Measure(path);
             if (height > 0f && b.size.y > 0.0001f) return height / b.size.y;
@@ -539,7 +539,7 @@ namespace FindTheExit.EditorTools
         /// Instantiates a model inside a holder whose origin is the model's bottom-centre,
         /// so pivots don't matter. "facing" is the yaw (0 = +Z) the model's front should point.
         /// </summary>
-        static GameObject Spawn(string path, Transform parent, Vector3 pos, float facing, float scale, float frontOffset,
+        internal static GameObject Spawn(string path, Transform parent, Vector3 pos, float facing, float scale, float frontOffset,
                                 bool collider, Material forceMat, string fallbackTexDir)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
@@ -612,7 +612,7 @@ namespace FindTheExit.EditorTools
             return mat;
         }
 
-        static Bounds WorldBounds(GameObject go)
+        internal static Bounds WorldBounds(GameObject go)
         {
             var rs = go.GetComponentsInChildren<Renderer>(true);
             if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.zero);
@@ -634,7 +634,7 @@ namespace FindTheExit.EditorTools
 
         /// <summary>Axis-aligned box from min/max corners, split into chunks (helps URP's per-object light limit).
         /// UVs are world-space / tile so textures line up across pieces.</summary>
-        static GameObject Box(string name, Transform parent, Vector3 min, Vector3 max, Material mat, Vector2 tile, float chunk)
+        internal static GameObject Box(string name, Transform parent, Vector3 min, Vector3 max, Material mat, Vector2 tile, float chunk)
         {
             var size = max - min;
             int nx = Mathf.Max(1, Mathf.CeilToInt(size.x / chunk - 0.001f));
@@ -711,7 +711,7 @@ namespace FindTheExit.EditorTools
 
         /// <summary>A door-shaped box whose front (-Z) and back (+Z) faces both show the whole texture the right way
         /// round when you look at them. The thin edges use a narrow strip from the texture's border.</summary>
-        static Mesh DoorMesh(Vector3 size)
+        internal static Mesh DoorMesh(Vector3 size)
         {
             var verts = new List<Vector3>();
             var norms = new List<Vector3>();
@@ -752,7 +752,7 @@ namespace FindTheExit.EditorTools
             return mesh;
         }
 
-        static Light AddLight(string name, Transform parent, Vector3 worldPos, LightType type, Color color, float intensity, float range, bool shadows)
+        internal static Light AddLight(string name, Transform parent, Vector3 worldPos, LightType type, Color color, float intensity, float range, bool shadows)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -808,7 +808,7 @@ namespace FindTheExit.EditorTools
 
         // ------------------------------------------------------------------ helpers: assets
 
-        static Material Mat(string name, string texPath, Color color, float smoothness, Color? emission = null, bool emissionUsesTexture = false)
+        internal static Material Mat(string name, string texPath, Color color, float smoothness, Color? emission = null, bool emissionUsesTexture = false)
         {
             if (matCache.TryGetValue(name, out var cached)) return cached;
             string path = MatDir + "/" + name + ".mat";

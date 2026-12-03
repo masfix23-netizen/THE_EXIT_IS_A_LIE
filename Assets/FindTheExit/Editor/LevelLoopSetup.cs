@@ -296,7 +296,7 @@ namespace FindTheExit.EditorTools
             log.AppendLine("• Filled the wall above the entrance doorway.");
         }
 
-        static bool IsBoxWall(MeshFilter mf)
+        internal static bool IsBoxWall(MeshFilter mf)
         {
             var m = mf.sharedMesh;
             return m != null && m.vertexCount == 24 && mf.GetComponent<BoxCollider>() != null && mf.GetComponent<MeshRenderer>() != null
@@ -304,7 +304,7 @@ namespace FindTheExit.EditorTools
         }
 
         /// <summary>Splits a box wall around a world-space opening into up to four pieces in the wall's own space.</summary>
-        static List<GameObject> CutBox(MeshFilter mf, Bounds openingWorld)
+        internal static List<GameObject> CutBox(MeshFilter mf, Bounds openingWorld)
         {
             var t = mf.transform;
             var mesh = mf.sharedMesh;
@@ -368,24 +368,10 @@ namespace FindTheExit.EditorTools
         }
 
         /// <summary>A new axis-aligned wall piece (world min/max) that continues a neighbouring wall's texture.</summary>
-        static GameObject BoxFromNeighbour(MeshFilter neighbour, string name, Vector3 worldMin, Vector3 worldMax)
+        internal static GameObject BoxFromNeighbour(MeshFilter neighbour, string name, Vector3 worldMin, Vector3 worldMax)
         {
-            var t = neighbour.transform;
-            var go = new GameObject(name);
-            go.transform.SetParent(t.parent, false);
-            go.transform.localPosition = t.localPosition;
-            go.transform.localRotation = t.localRotation;
-            go.transform.localScale = t.localScale;
-            go.layer = neighbour.gameObject.layer;
+            var go = WallMesh.BoxFromNeighbour(neighbour, name, worldMin, worldMax);
             GameObjectUtility.SetStaticEditorFlags(go, GameObjectUtility.GetStaticEditorFlags(neighbour.gameObject));
-            var a = t.InverseTransformPoint(worldMin);
-            var b = t.InverseTransformPoint(worldMax);
-            var mn = Vector3.Min(a, b); var mx = Vector3.Max(a, b);
-            go.AddComponent<MeshFilter>().sharedMesh = SubBoxMesh(neighbour.sharedMesh, mn, mx);
-            CopyRenderer(neighbour.GetComponent<MeshRenderer>(), go.AddComponent<MeshRenderer>());
-            var bc = go.AddComponent<BoxCollider>();
-            bc.center = (mn + mx) * 0.5f;
-            bc.size = mx - mn;
             return go;
         }
 
@@ -400,64 +386,7 @@ namespace FindTheExit.EditorTools
 
         /// <summary>Builds a box mesh for [min,max] (in the source mesh's space) whose UVs continue the source box's
         /// texture mapping face by face, so the cut pieces look exactly like the original wall.</summary>
-        static Mesh SubBoxMesh(Mesh source, Vector3 min, Vector3 max)
-        {
-            var sv = source.vertices; var sn = source.normals; var su = source.uv;
-            var verts = new List<Vector3>(); var norms = new List<Vector3>(); var uvs = new List<Vector2>(); var tris = new List<int>();
-            Vector3 c = (min + max) * 0.5f, h = (max - min) * 0.5f;
-            Vector3[] axes = { Vector3.right, Vector3.up, Vector3.forward };
-
-            for (int a = 0; a < 3; a++)
-            for (int s = -1; s <= 1; s += 2)
-            {
-                Vector3 n = axes[a] * s;
-                int i1 = (a + 1) % 3, i2 = (a + 2) % 3;
-                var map = FaceUvMap(sv, sn, su, n, i1, i2);
-                int start = verts.Count;
-                Vector2[] corners = { new Vector2(-1, -1), new Vector2(1, -1), new Vector2(1, 1), new Vector2(-1, 1) };
-                foreach (var k in corners)
-                {
-                    Vector3 p = c;
-                    p[a] += s * h[a];
-                    p[i1] += k.x * h[i1];
-                    p[i2] += k.y * h[i2];
-                    verts.Add(p);
-                    norms.Add(n);
-                    uvs.Add(map(p[i1], p[i2]));
-                }
-                int[] order = { 0, 1, 2, 0, 2, 3 };
-                Vector3 cross = Vector3.Cross(verts[start + 1] - verts[start], verts[start + 2] - verts[start]);
-                if (Vector3.Dot(cross, n) < 0) order = new[] { 0, 2, 1, 0, 3, 2 };
-                foreach (int o in order) tris.Add(start + o);
-            }
-            var mesh = new Mesh { name = "WallPiece" };
-            mesh.SetVertices(verts); mesh.SetNormals(norms); mesh.SetUVs(0, uvs); mesh.SetTriangles(tris, 0);
-            mesh.RecalculateBounds(); mesh.RecalculateTangents();
-            return mesh;
-        }
-
-        /// <summary>Solves the affine UV mapping uv = o + p*du + q*dv for the source face with normal n.</summary>
-        static System.Func<float, float, Vector2> FaceUvMap(Vector3[] sv, Vector3[] sn, Vector2[] su, Vector3 n, int i1, int i2)
-        {
-            var idx = new List<int>();
-            for (int i = 0; i < sv.Length && idx.Count < 4; i++)
-                if (sn != null && sn.Length == sv.Length && Vector3.Dot(sn[i], n) > 0.9f) idx.Add(i);
-            if (idx.Count < 3 || su == null || su.Length != sv.Length) return (p, q) => new Vector2(p, q);
-
-            // Pick three corners that span the face.
-            int A = idx[0], B = -1, C = -1;
-            for (int i = 1; i < idx.Count; i++)
-            {
-                if (B < 0 && Mathf.Abs(sv[idx[i]][i1] - sv[A][i1]) > 1e-5f && Mathf.Abs(sv[idx[i]][i2] - sv[A][i2]) < 1e-5f) B = idx[i];
-                if (C < 0 && Mathf.Abs(sv[idx[i]][i2] - sv[A][i2]) > 1e-5f && Mathf.Abs(sv[idx[i]][i1] - sv[A][i1]) < 1e-5f) C = idx[i];
-            }
-            if (B < 0 || C < 0) return (p, q) => new Vector2(p, q);
-            float pA = sv[A][i1], qA = sv[A][i2];
-            Vector2 du = (su[B] - su[A]) / (sv[B][i1] - pA);
-            Vector2 dv = (su[C] - su[A]) / (sv[C][i2] - qA);
-            Vector2 uA = su[A];
-            return (p, q) => uA + du * (p - pA) + dv * (q - qA);
-        }
+        static Mesh SubBoxMesh(Mesh source, Vector3 min, Vector3 max) => WallMesh.SubBox(source, min, max);
 
         // ------------------------------------------------------------------ the automatic copy
 
@@ -656,7 +585,7 @@ namespace FindTheExit.EditorTools
             }
         }
 
-        static Bounds WorldBounds(GameObject go)
+        internal static Bounds WorldBounds(GameObject go)
         {
             var rs = go.GetComponentsInChildren<Renderer>(true);
             if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.zero);
