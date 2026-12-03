@@ -10,14 +10,14 @@ using UnityEngine.SceneManagement;
 namespace FindTheExit.EditorTools
 {
     /// <summary>
-    /// Builds the secret: a panel in the corridor's left-hand wall that, from the 3rd loop on, hangs a few
-    /// degrees ajar and can be pushed open (see <see cref="SecretDoor"/>). Behind it a short passage leads into
-    /// a big maintenance room laid out like this (the sketch it was made from):
+    /// Builds the secret: on loops 1-2 the corridor's left-hand wall is plain wall. From the 3rd loop a panel in
+    /// it hangs a few degrees ajar and can be pushed open (see <see cref="SecretDoor"/>). Behind it a short passage
+    /// leads into a big maintenance room laid out like this (the sketch it was made from):
     ///
-    ///                 [toilet]          [storage]
+    ///                 [toilet]          [storage: old key on the shelf]
     ///       ┌─────────┤door├─────(fuse)─┤door├────────────┐
     ///       │ generator                        machine    │
-    ///  entr ═   ──────────►      (trapdoor)                ═ exit (locked)
+    ///  entr ═   ──────────►                               │ pipes + valves
     ///       │ machine 3  furnace  pipes  lockers machine 2│
     ///       └─────────────────────────────────────────────┘
     ///
@@ -39,7 +39,8 @@ namespace FindTheExit.EditorTools
         const string Proto = "Assets/kenney_prototype-kit (1)/Models/FBX format/";
         const string Warehouse = "Assets/Cartoon_Warehouse_Pack_Free/Cartoon_Warehouse_Pack_Free/Individual/";
         const string KayKit = "Assets/KayKit_Mixed_Bag_1_FREE/KayKit_Mixed_Bag_1_FREE/Assets/fbx(unity)/";
-        const string Devils = "Assets/Assets_DevilsWorkshop/3D/Prefabs/";
+        const string PipesPack = "Assets/Asset/PipesPack/prefab/PipeSet/";
+        const string FurnitureKit = "Assets/Furniture Kit-zip/";
 
         // Which side of the corridor (-1 = left-hand wall walking to the exit, +1 = right). The room is big, so it
         // has to be on the left: on the right it would show through the office windows.
@@ -55,13 +56,14 @@ namespace FindTheExit.EditorTools
         const float SideRoomDepth = 1.6f, SideRoomHeight = 2.5f;
         const float InnerDoorWidth = 0.9f, InnerDoorHeight = 2.1f;
         const float ToiletU0 = 2.55f, ToiletU1 = 4.25f, StorageU0 = 6.5f, StorageU1 = 8.3f;
-        const float ExitDoorV = 2.3f, ExitDoorWidth = 1.1f, ExitDoorHeight = 2.2f;
         // Kenney models face +Z; the cartoon packs face -X.
         const float KenneyFront = 0f, CartoonFront = -90f;
         // Bump this to make the room rebuild itself once after the next compile.
-        const int LayoutVersion = 2;
+        const int LayoutVersion = 4;
 
         static string AutoKey => "FindTheExit.MaintenanceRoomBuilt.v" + LayoutVersion + ":" + Application.dataPath;
+        /// <summary>True until this layout version has built itself once (other builders wait for it).</summary>
+        internal static bool AutoBuildPending => !EditorPrefs.GetBool(AutoKey, false);
 
         static MaintenanceRoomBuilder()
         {
@@ -162,7 +164,8 @@ namespace FindTheExit.EditorTools
 
             // --- 2. cut the doorway and make the secret panel from the same wall
             var opening = new Bounds(new Vector3(wb.center.x, DoorHeight * 0.5f, c), new Vector3(wb.size.x + 0.1f, DoorHeight, DoorWidth));
-            foreach (var piece in LevelLoopSetup.CutBox(wallMf, opening)) Undo.RegisterCreatedObjectUndo(piece, "Cut secret doorway");
+            var cutPieces = LevelLoopSetup.CutBox(wallMf, opening).ToList();
+            foreach (var piece in cutPieces) Undo.RegisterCreatedObjectUndo(piece, "Cut secret doorway");
 
             float px0 = Mathf.Min(frontX, frontX + Side * PanelThickness), px1 = Mathf.Max(frontX, frontX + Side * PanelThickness);
             var panel = WallMesh.BoxFromNeighbour(wallMf, "SecretPanel",
@@ -181,6 +184,12 @@ namespace FindTheExit.EditorTools
             Undo.RecordObject(wallMf.gameObject, "Hide cut wall");
             wallMf.gameObject.name += HiddenTag;
             wallMf.gameObject.SetActive(false);
+
+            // Loops 1-2: the plain, uncut wall (no seams to give it away). Loop 3 on: the cut wall and the panel.
+            var reveal = root.gameObject.AddComponent<LoopReveal>();
+            reveal.firstLoop = 3;
+            reveal.before = new[] { wallMf.gameObject };
+            reveal.from = cutPieces.Concat(new[] { panel }).ToArray();
 
             // --- 3. room space
             float L = RoomLength, RW = RoomWidth, H = RoomHeight, w = Wall, mid = RW * 0.5f, pw = PassageHalfWidth;
@@ -219,10 +228,13 @@ namespace FindTheExit.EditorTools
             var ceilMat = OfficeSceneBuilder.Mat("Maint_Ceiling", Liminal + "ceiling_medium.png", new Color(0.72f, 0.73f, 0.75f), 0.05f);
             var tileWallMat = OfficeSceneBuilder.Mat("Maint_ToiletWall", Liminal + "pool_tiles_small.png", new Color(0.88f, 0.9f, 0.86f), 0.5f);
             var tileFloorMat = OfficeSceneBuilder.Mat("Maint_ToiletFloor", Liminal + "pool_tiles_medium_uneven.png", new Color(0.78f, 0.8f, 0.78f), 0.4f);
-            var greyMetal = OfficeSceneBuilder.Mat("Maint_Pipe_Grey", null, new Color(0.5f, 0.53f, 0.56f), 0.5f);
-            var redPipe = OfficeSceneBuilder.Mat("Maint_Pipe_Red", null, new Color(0.55f, 0.16f, 0.12f), 0.45f);
-            var rustPipe = OfficeSceneBuilder.Mat("Maint_Pipe_Rust", null, new Color(0.52f, 0.3f, 0.16f), 0.35f);
-            var blackIron = OfficeSceneBuilder.Mat("Maint_BlackIron", null, new Color(0.08f, 0.08f, 0.09f), 0.4f);
+            // (Brighter than the colour you see: the pipe texture laid over them is light grey.)
+            var greyMetal = OfficeSceneBuilder.Mat("Maint_Pipe_Grey", null, new Color(0.62f, 0.66f, 0.7f), 0.5f);
+            var redPipe = OfficeSceneBuilder.Mat("Maint_Pipe_Red", null, new Color(0.7f, 0.2f, 0.15f), 0.45f);
+            var rustPipe = OfficeSceneBuilder.Mat("Maint_Pipe_Rust", null, new Color(0.66f, 0.38f, 0.2f), 0.35f);
+            var blackIron = OfficeSceneBuilder.Mat("Maint_BlackIron", null, new Color(0.11f, 0.11f, 0.12f), 0.4f);
+            // The pipes pack's grimy metal texture (and its normal map) on the hand-placed pipes too.
+            foreach (var pm in new[] { greyMetal, redPipe, rustPipe, blackIron }) PipeTexture(pm);
             var chrome = OfficeSceneBuilder.Mat("Maint_Chrome", null, new Color(0.8f, 0.82f, 0.85f), 0.85f);
             var hazardMat = OfficeSceneBuilder.Mat("Maint_Hazard", null, new Color(0.95f, 0.72f, 0.1f), 0.3f);
             var frameMat = OfficeSceneBuilder.Mat("DoorFrame", null, new Color(0.12f, 0.12f, 0.13f), 0.5f);
@@ -267,10 +279,10 @@ namespace FindTheExit.EditorTools
             B(shell, "Room_Toilet_Tiles_B", tD + hd, ToiletU1, 0f, SideRoomHeight, sv1 - 0.01f, sv1, tileWallMat, smallTile);
             B(shell, "Room_Toilet_Tiles_Top", tD - hd, tD + hd, InnerDoorHeight, SideRoomHeight, sv1 - 0.01f, sv1, tileWallMat, smallTile);
 
-            // --- 7. doors: toilet and storage open with E (like the exit door); the room's own "exit" is locked
+            // --- 7. doors: toilet and storage open with E (like the exit door). The painted side of each door
+            // (hinges on the left, handle on the right) faces the main room, so it swings on its hinge side.
             var toiletDoorMat = OfficeSceneBuilder.Mat("Maint_Door_Toilet", Liminal + "door_wood_light.png", Color.white, 0.2f);
             var storageDoorMat = OfficeSceneBuilder.Mat("Maint_Door_Storage", Liminal + "door_wood.png", Color.white, 0.2f);
-            var exitDoorMat = OfficeSceneBuilder.Mat("ExitDoor", Liminal + "door_emergency_exit_sign.png", Color.white, 0.25f);
 
             void Frame(string name, float u, float halfW, float height)
             {
@@ -278,30 +290,12 @@ namespace FindTheExit.EditorTools
                 S(doors, name + "_Frame_B", u + halfW, u + halfW + 0.07f, 0f, height + 0.07f, 0f, 0.03f, frameMat);
                 S(doors, name + "_Frame_Top", u - halfW - 0.07f, u + halfW + 0.07f, height, height + 0.07f, 0f, 0.03f, frameMat);
             }
-            var toiletDoor = MakeDoor(doors, "ToiletDoor", Wp(tD, 0f, -w * 0.5f), Vector3.right, InnerDoorWidth, InnerDoorHeight, toiletDoorMat);
+            var toiletDoor = MakeDoor(doors, "ToiletDoor", Wp(tD, 0f, -w * 0.5f), V, InnerDoorWidth, InnerDoorHeight, toiletDoorMat);
             toiletDoor.gameObject.AddComponent<ExitDoor>().width = InnerDoorWidth + 0.034f;
             Frame("ToiletDoor", tD, hd, InnerDoorHeight);
-            var storageDoor = MakeDoor(doors, "StorageDoor", Wp(sD, 0f, -w * 0.5f), Vector3.right, InnerDoorWidth, InnerDoorHeight, storageDoorMat);
+            var storageDoor = MakeDoor(doors, "StorageDoor", Wp(sD, 0f, -w * 0.5f), V, InnerDoorWidth, InnerDoorHeight, storageDoorMat);
             storageDoor.gameObject.AddComponent<ExitDoor>().width = InnerDoorWidth + 0.034f;
             Frame("StorageDoor", sD, hd, InnerDoorHeight);
-
-            var exitDoor = MakeDoor(doors, "Exit (locked)", Wp(L - 0.03f, 0f, ExitDoorV), Vector3.forward, ExitDoorWidth, ExitDoorHeight, exitDoorMat);
-            var locked = exitDoor.gameObject.AddComponent<LockedDoor>();
-            locked.roomSide = -U;
-            float eh = ExitDoorWidth * 0.5f;
-            S(doors, "Exit_Frame_A", L - 0.04f, L, 0f, ExitDoorHeight + 0.07f, ExitDoorV - eh - 0.07f, ExitDoorV - eh, frameMat);
-            S(doors, "Exit_Frame_B", L - 0.04f, L, 0f, ExitDoorHeight + 0.07f, ExitDoorV + eh, ExitDoorV + eh + 0.07f, frameMat);
-            S(doors, "Exit_Frame_Top", L - 0.04f, L, ExitDoorHeight, ExitDoorHeight + 0.07f, ExitDoorV - eh - 0.07f, ExitDoorV + eh + 0.07f, frameMat);
-            var signMat = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/ExitSign.mat");
-            if (signMat != null)
-            {
-                // The sign texture reads correctly on the cube's -Z face, so point -Z into the room.
-                var sign = Prim(PrimitiveType.Cube, "ExitSign", doors, Wp(L - 0.035f, ExitDoorHeight + 0.28f, ExitDoorV), new Vector3(0.72f, 0.26f, 0.06f), signMat);
-                sign.transform.rotation = Quaternion.LookRotation(U);
-                sign.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-                OfficeSceneBuilder.AddLight("ExitSignGlow", doors, Wp(L - 0.4f, ExitDoorHeight + 0.2f, ExitDoorV), LightType.Point,
-                                            new Color(0.35f, 1f, 0.5f), 0.6f, 2.5f, false);
-            }
 
             // --- 8. lights. Point lights here shine through walls, so none may reach the corridor.
             var tubeMat = OfficeSceneBuilder.Mat("Maint_Tube", null, new Color(0.9f, 0.95f, 1f), 0.5f, new Color(0.8f, 0.95f, 1f) * 1.6f);
@@ -335,11 +329,29 @@ namespace FindTheExit.EditorTools
             Bulb("ToiletLight", tD, (sv0 + sv1) * 0.5f, SideRoomHeight, 1.8f, 0.9f, true);
             Bulb("StorageLight", sD, (sv0 + sv1) * 0.5f, SideRoomHeight, 1.8f, 0.7f, false);
 
-            // --- 9. pipes along the furnace wall
-            PipeX(pipes, "Pipe_Hot", Mathf.Min(Wp(0f, 0f, 0f).x, Wp(L, 0f, 0f).x), Mathf.Max(Wp(0f, 0f, 0f).x, Wp(L, 0f, 0f).x),
-                  H - 0.25f, Wp(0f, 0f, RW - 0.15f).z, 0.08f, redPipe);
-            PipeX(pipes, "Pipe_Cold", Mathf.Min(Wp(0f, 0f, 0f).x, Wp(L, 0f, 0f).x), Mathf.Max(Wp(0f, 0f, 0f).x, Wp(L, 0f, 0f).x),
-                  H - 0.5f, Wp(0f, 0f, RW - 0.12f).z, 0.05f, greyMetal);
+            // --- 9. pipes (Pipes Pack: each set is modelled against a wall at z = 0, sticking out along +z)
+            GameObject PipeSet(int n, float u, float y, float v, Vector3 inward, Vector3 wallPoint)
+            {
+                string path = PipesPack + "PipeSet_" + n + ".prefab";
+                var go = OfficeSceneBuilder.Spawn(path, pipes, Wp(u, y, v), Mathf.Atan2(inward.x, inward.z) * Mathf.Rad2Deg, 1f, 0f, false, null, null);
+                if (go != null) { go.name = "PipeSet_" + n; Snap(go, inward, wallPoint, 0.005f); }
+                return go;
+            }
+            var furnaceIn = -V; var furnaceAt = Wp(0f, 0f, RW);
+            // Twin runs along the top of the furnace wall, end to end.
+            PipeSet(31, 2.09f, H - 0.42f, RW - 0.1f, furnaceIn, furnaceAt);
+            PipeSet(31, 6.27f, H - 0.42f, RW - 0.1f, furnaceIn, furnaceAt);
+            PipeSet(28, 8.98f, H - 0.38f, RW - 0.1f, furnaceIn, furnaceAt);
+            PipeSet(28, 10.2f, H - 0.38f, RW - 0.1f, furnaceIn, furnaceAt);
+            // A rack of pipes high on the door wall above the right-hand machines.
+            PipeSet(26, 9.75f, 2.35f, 0.1f, V, Wp(0f, 0f, 0f));
+            // Valves and risers on the far wall.
+            PipeSet(37, L - 0.1f, 0f, 2.0f, -U, Wp(L, 0f, 0f));
+            PipeSet(33, L - 0.1f, 0.85f, 3.25f, -U, Wp(L, 0f, 0f));
+            PipeSet(16, L - 0.1f, 0f, 1.45f, -U, Wp(L, 0f, 0f));
+            // A riser with a valve wheel by the generator, and a bundle up the passage-end wall.
+            PipeSet(32, 0.25f, 0.4f, 1.85f, U, Wp(0f, 0f, 0f));
+            PipeSet(22, 0.2f, 0f, RW - 0.7f, U, Wp(0f, 0f, 0f));
             // The three big upright pipes from the sketch.
             var upright = new[] { (u: 4.65f, r: 0.19f), (u: 5.15f, r: 0.225f), (u: 5.78f, r: 0.21f) };
             foreach (var (pu, pr) in upright)
@@ -437,7 +449,8 @@ namespace FindTheExit.EditorTools
                     S(lockers, "Locker_Vent", u0 + 0.1f, u0 + 0.36f, 1.52f + k * 0.05f, 1.538f + k * 0.05f, front - 0.015f, front - 0.01f, blackIron);
                 S(lockers, "Locker_Handle", u0 + 0.36f, u0 + 0.39f, 0.92f, 1.08f, front - 0.03f, front - 0.01f, chrome);
             }
-            K(Proto, protoMat, "hat-hard", Wp(7.31f, 1.85f, RW - 0.25f), Face(1f, -1f), width: 0.3f, collider: false);
+            var hat = K(Proto, protoMat, "hat-hard", Wp(7.31f, 1.85f, RW - 0.25f), Face(1f, -1f), width: 0.3f, collider: false);
+            AbandonedOfficeBuilder.MakePickup(hat, "hard_hat", "Hard hat", "hard_hat#maintenance", new Vector3(-15f, 30f, 0f));
 
             // Machine 2, bottom right.
             var m2 = K(Factory, factoryMat, "machine-connection-pipe", Wp(10.08f, 0f, 4.6f), Face(-1f, 0f), height: 1.5f);
@@ -457,26 +470,27 @@ namespace FindTheExit.EditorTools
             var conduit = Wp(5.5f, 0f, 0.08f);
             PipeY(pipes, "FuseBox_Conduit", conduit.x, conduit.z, 1.9f, H, 0.03f, greyMetal);
 
-            // Trapdoor in the floor (the little brown square in the sketch).
-            var trap = OfficeSceneBuilder.Spawn(Devils + "trapdoorWooden.prefab", props, Wp(5.6f, 0.002f, 1.77f), Face(1f, 0f),
-                                                OfficeSceneBuilder.FitScale(Devils + "trapdoorWooden.prefab", width: 0.75f), 0f, false, null, null);
-            if (trap != null) trap.name = "Trapdoor";
-
-            // Toilet room: a toilet against the back wall (built from simple shapes) and a roll of paper.
-            var ceramic = OfficeSceneBuilder.Mat("Maint_Ceramic", null, new Color(0.95f, 0.95f, 0.92f), 0.85f);
+            // Toilet room (Furniture Kit, whose models face -Z): toilet against the back wall, a sink with a mirror
+            // on the side wall, a roll of paper and a bin.
+            GameObject Kit(string folder, string file, Vector3 pos, float facing, float height, bool collider = true)
+            {
+                string path = FurnitureKit + folder + "/" + file + ".obj";
+                var go = OfficeSceneBuilder.Spawn(path, props, pos, facing, OfficeSceneBuilder.FitScale(path, height: height), 180f, collider, null, null);
+                if (go != null) go.name = file;
+                return go;
+            }
             var seatMat = OfficeSceneBuilder.Mat("Maint_ToiletSeat", null, new Color(0.88f, 0.88f, 0.85f), 0.6f);
-            var toilet = new GameObject("Toilet").transform;
-            toilet.SetParent(props, false);
-            float tu = 3.1f;
-            S(toilet, "Toilet_Tank", tu - 0.22f, tu + 0.22f, 0.42f, 0.85f, sv0, sv0 + 0.18f, ceramic);
-            S(toilet, "Toilet_TankLid", tu - 0.24f, tu + 0.24f, 0.85f, 0.88f, sv0, sv0 + 0.2f, ceramic);
-            S(toilet, "Toilet_Flush", tu + 0.1f, tu + 0.18f, 0.78f, 0.8f, sv0 + 0.18f, sv0 + 0.2f, chrome);
-            var bowlAt = Wp(tu, 0f, sv0 + 0.45f);
-            var bowl = Prim(PrimitiveType.Cylinder, "Toilet_Bowl", toilet, bowlAt + Vector3.up * 0.19f, new Vector3(0.36f, 0.19f, 0.44f), ceramic);
-            Prim(PrimitiveType.Cylinder, "Toilet_Seat", toilet, bowlAt + Vector3.up * 0.395f, new Vector3(0.38f, 0.015f, 0.46f), seatMat);
-            bowl.AddComponent<CapsuleCollider>();
-            var roll = Prim(PrimitiveType.Cylinder, "ToiletRoll", toilet, Wp(tu + 0.5f, 0.72f, sv0 + 0.08f), new Vector3(0.11f, 0.05f, 0.11f), seatMat);
-            roll.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
+            // The door swings in from its hinge (low-u side of the doorway), so keep its arc clear.
+            float tu = ToiletU1 - 0.33f;
+            var toiletGo = Kit("Toilet", "toilet", Wp(tu, 0f, sv0 + 0.4f), Face(0f, 1f), 0.8f);
+            Snap(toiletGo, V, Wp(0f, 0f, sv0), 0.02f);
+            var sink = Kit("Bathroom Sink", "bathroomSink", Wp(ToiletU0 + 0.3f, 0f, sv0 + 0.38f), Face(1f, 0f), 0.88f);
+            Snap(sink, U, Wp(ToiletU0, 0f, 0f), 0.01f);
+            var mirror = Kit("Bathroom Mirror", "bathroomMirror", Wp(ToiletU0 + 0.1f, 1.15f, sv0 + 0.38f), Face(1f, 0f), 0.6f, false);
+            Snap(mirror, U, Wp(ToiletU0, 0f, 0f), 0.005f);
+            Kit("Trashcan", "trashcan", Wp(tu - 0.48f, 0f, sv0 + 0.22f), Face(1f, 0.5f), 0.42f);
+            var roll = Prim(PrimitiveType.Cylinder, "ToiletRoll", props, Wp(tu - 0.45f, 0.72f, sv0 + 0.08f), new Vector3(0.11f, 0.05f, 0.11f), seatMat);
+            roll.transform.rotation = Quaternion.LookRotation(V) * Quaternion.Euler(0f, 0f, 90f);
 
             // Storage room: two cones, and a metal shelf of odds and ends.
             Cartoon("Traffic_Cone", Wp(6.85f, 0f, sv0 + 0.3f), Face(1f, 0.3f));
@@ -498,6 +512,17 @@ namespace FindTheExit.EditorTools
                                      OfficeSceneBuilder.FitScale(KayKit + "waterbottle_A.fbx", height: 0.25f), 0f, false, kayKitMat, null);
             K(Factory, factoryMat, "cog-a", Wp(sc, 1.53f, (sh0 + sh1) * 0.5f), Face(1f, 0f), width: 0.3f, collider: false);
 
+            // The old key that opens the door that appears in the office on loop 5, lying on the shelf at chest height.
+            var key = AbandonedOfficeBuilder.DoorPackPart(props, "Old key", AbandonedOfficeBuilder.KeyPart);
+            if (key != null)
+            {
+                key.transform.rotation = Quaternion.Euler(0f, Face(1f, 0f) + 35f, 0f);
+                var kb = OfficeSceneBuilder.WorldBounds(key);
+                var target = Wp(s0 + 0.13f, 1.08f, (sh0 + sh1) * 0.5f + 0.05f);
+                key.transform.position += new Vector3(target.x - kb.center.x, target.y + 0.002f - kb.min.y, target.z - kb.center.z);
+                AbandonedOfficeBuilder.MakePickup(key, AbandonedOfficeBuilder.KeyItem, "Old key", "old_key#maintenance", new Vector3(-70f, 0f, 25f), 1.15f);
+            }
+
             Undo.RegisterCreatedObjectUndo(root.gameObject, "Build Secret Maintenance Room");
             // If you've made your own room, keep showing yours: this one goes back to being a hidden reference.
             var myRoom = level.Find(MyRoomName);
@@ -511,19 +536,26 @@ namespace FindTheExit.EditorTools
                        "\"" + MyRoomName + "\" wasn't touched.\n\nPress Ctrl+S to save the scene.";
             return "Built the secret maintenance room!\n\n" +
                    "• A panel in the corridor's " + (Side > 0 ? "right" : "left") + "-hand wall (\"" + wallMf.name.Replace(HiddenTag, "") +
-                   "\") is secretly a door. From the 3rd loop it hangs slightly ajar and E pushes it open.\n" +
+                   "\") is plain wall on loops 1-2. From the 3rd loop a panel in it hangs slightly ajar and E pushes it open.\n" +
                    "• Behind it: the maintenance room from your sketch, with a toilet and a storage room off it " +
-                   "(under \"" + RootName + "\" in the level).\n\n" +
+                   "(under \"" + RootName + "\" in the level). The old key for the loop-5 door is on the storage shelf.\n\n" +
                    "Press Ctrl+S to save the scene. Run Find The Exit > Build Secret Maintenance Room again any time to rebuild it.";
         }
 
-        /// <summary>A hinged door: returns the hinge (on one edge); the panel hangs off it along `along`.</summary>
-        static Transform MakeDoor(Transform parent, string name, Vector3 bottomCenter, Vector3 along, float width, float height, Material mat)
+        /// <summary>
+        /// A hinged door: returns the hinge (on one edge); the panel hangs off it along the hinge's +X.
+        /// The door texture (hinges painted on its left, handle on its right) reads correctly on the side facing
+        /// <paramref name="viewSide"/>, and the hinge is put on that painted-hinge edge.
+        /// </summary>
+        internal static Transform MakeDoor(Transform parent, string name, Vector3 bottomCenter, Vector3 viewSide, float width, float height, Material mat)
         {
+            // DoorMesh shows the texture the right way round on its -Z face, so -Z (local) must face viewSide.
+            var forward = -viewSide.normalized;
+            var right = Vector3.Cross(Vector3.up, forward);
             var hinge = new GameObject(name).transform;
             hinge.SetParent(parent, false);
-            hinge.position = bottomCenter - along * (width * 0.5f);
-            hinge.rotation = Quaternion.FromToRotation(Vector3.right, along);
+            hinge.position = bottomCenter - right * (width * 0.5f);
+            hinge.rotation = Quaternion.LookRotation(forward, Vector3.up);
 
             // Slightly bigger than the doorway so its edges tuck into the wall.
             var size = new Vector3(width + 0.034f, height + 0.034f, 0.05f);
@@ -748,6 +780,35 @@ namespace FindTheExit.EditorTools
         static void PipeY(Transform parent, string name, float x, float z, float y0, float y1, float radius, Material mat)
         {
             Prim(PrimitiveType.Cylinder, name, parent, new Vector3(x, (y0 + y1) * 0.5f, z), new Vector3(radius * 2f, (y1 - y0) * 0.5f, radius * 2f), mat);
+        }
+
+        /// <summary>
+        /// Puts the pipes pack's metal texture on a plain colour material: the plain, grimy strip at the top of
+        /// Pipe3_albedo, wrapped round the pipe and stretched along it (reads as streaks of grime and rust).
+        /// </summary>
+        static void PipeTexture(Material m)
+        {
+            const string dir = "Assets/Asset/PipesPack/Textures/Pipe3/";
+            var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "Pipe3_albedo.png");
+            var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "Pipe3_normal.png");
+            if (albedo == null) return;
+            var scale = new Vector2(1f, 0.14f);
+            var offset = new Vector2(0f, 0.855f);
+            m.SetTexture("_BaseMap", albedo);
+            m.mainTexture = albedo;
+            m.SetTextureScale("_BaseMap", scale);
+            m.SetTextureOffset("_BaseMap", offset);
+            m.mainTextureScale = scale;
+            m.mainTextureOffset = offset;
+            if (normal != null)
+            {
+                m.SetTexture("_BumpMap", normal);
+                m.SetTextureScale("_BumpMap", scale);
+                m.SetTextureOffset("_BumpMap", offset);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            m.SetFloat("_Metallic", 0.55f);
+            EditorUtility.SetDirty(m);
         }
 
         /// <summary>Kenney kits use one shared colour-palette texture per kit.</summary>

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace FindTheExit
@@ -26,6 +27,9 @@ namespace FindTheExit
         [Tooltip("On the first loop the doorway behind you at the start is plain wall (you haven't come through it yet). " +
                  "From the second loop on, the door you just came through is there.")]
         public bool wallOffEntranceOnFirstLoop = true;
+        [Tooltip("The wall piece that fills the entrance doorway on the first loop. Made automatically by the editor " +
+                 "(Find The Exit > Refresh Loop Copy, or on Play); kept switched off in the editor.")]
+        public GameObject firstLoopWall;
 
         /// <summary>How many times the player has gone round.</summary>
         public static int LoopCount { get; private set; }
@@ -65,26 +69,41 @@ namespace FindTheExit
             outward = Vector3.Dot(player.position - exitDoor.ClosedCenter, fwd) < 0f ? fwd : -fwd;
             ready = true;
 
-            if (wallOffEntranceOnFirstLoop) entranceWall = BuildEntranceWall();
+            if (wallOffEntranceOnFirstLoop)
+                entranceWall = firstLoopWall != null ? firstLoopWall : BuildEntranceWall(entrance, level);
+            else if (firstLoopWall != null)
+                firstLoopWall.SetActive(false);
             UpdateEntrance();
         }
 
-        /// <summary>First loop: wall where the entrance door is. Later loops: the door is back.</summary>
+        /// <summary>
+        /// First loop: wall where the entrance door is, and no exit-sign glow from "the previous loop" behind it
+        /// (you haven't been round yet). Later loops: the door and the glow are back.
+        /// </summary>
         void UpdateEntrance()
         {
-            if (entranceWall == null) return;
             bool first = LoopCount == 0;
+            if (behindEntranceLights == null)
+                behindEntranceLights = FindObjectsOfType<Light>(true).Where(l => l.name.EndsWith("(behind entrance)")).ToArray();
+            foreach (var l in behindEntranceLights) if (l != null) l.enabled = !first;
+
+            if (entranceWall == null) return;
             entranceWall.SetActive(first);
             entrance.gameObject.SetActive(!first);
         }
 
+        Light[] behindEntranceLights;   // the copy's spill lights that recreate the previous loop's exit sign glow
+
         /// <summary>
         /// Makes a piece of wall that exactly fills the entrance doorway, continuing the texture of the wall
         /// around it. Found from the walls next to the closed entrance door, so it follows the level if it's moved.
+        /// Built by the editor (in Play mode, static batching has already merged the wall meshes, so building it
+        /// then only works for walls that aren't static).
         /// </summary>
-        GameObject BuildEntranceWall()
+        public static GameObject BuildEntranceWall(Transform entrance, Transform level)
         {
-            var panel = entrance.GetComponentInChildren<Renderer>();
+            if (entrance == null) return null;
+            var panel = entrance.GetComponentInChildren<Renderer>(true);
             if (panel == null) return null;
             Bounds door = panel.bounds;
 
@@ -97,6 +116,7 @@ namespace FindTheExit
             foreach (var mf in root.GetComponentsInChildren<MeshFilter>())
             {
                 if (mf.transform.IsChildOf(entrance) || mf.sharedMesh == null || mf.sharedMesh.vertexCount != 24) continue;
+                if (mf.name.StartsWith("Entrance wall (first loop only)")) continue;
                 if (mf.GetComponent<MeshRenderer>() == null || mf.GetComponent<BoxCollider>() == null) continue;
                 var b = mf.GetComponent<MeshRenderer>().bounds;
                 if (b.Intersects(probe)) walls.Add(mf);

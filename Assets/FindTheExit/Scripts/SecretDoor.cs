@@ -50,7 +50,7 @@ namespace FindTheExit
             if (initialised) return;
             initialised = true;
             closedRot = transform.localRotation;
-            var r = GetComponentInChildren<Renderer>();
+            var r = GetComponentInChildren<Renderer>(true);   // the panel may be hidden until its loop (LoopReveal)
             closedCenter = r != null ? r.bounds.center : transform.position;
             isCopy = GetComponentInParent<LevelLoopCopy>() != null;
         }

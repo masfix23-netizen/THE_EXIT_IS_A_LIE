@@ -590,7 +590,12 @@ namespace FindTheExit.EditorTools
         static Material ConvertMaterial(Material m, string fallbackTexDir)
         {
             bool isUrp = m != null && m.shader != null && m.shader.name.StartsWith("Universal Render Pipeline");
+            // Shader Graph materials made for URP (e.g. the pipes pack's LitShader_RMAOv1) work as they are.
+            if (m != null && m.shader != null && m.shader.isSupported && m.shader.name.StartsWith("Shader Graphs/")) return m;
             Texture tex = m != null ? m.mainTexture : null;
+            if (tex == null && m != null)
+                foreach (var slot in new[] { "_BaseMap", "_MainTex", "_ColorTexture", "_BaseColorMap", "_Albedo", "_AlbedoMap" })
+                    if (m.HasProperty(slot) && m.GetTexture(slot) != null) { tex = m.GetTexture(slot); break; }
             if (isUrp && tex != null) return m;
 
             string texPath = null;

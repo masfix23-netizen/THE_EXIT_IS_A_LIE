@@ -30,6 +30,11 @@ namespace FindTheExit.EditorTools
             EditorSceneManager.sceneSaving += (scene, path) => RefreshCopy(scene, false);
 
             if (!Application.isBatchMode) EditorApplication.delayCall += OfferSetupIfNeeded;
+            if (!Application.isBatchMode)
+            {
+                repairStart = EditorApplication.timeSinceStartup;
+                EditorApplication.delayCall += AutoRepairOnce;
+            }
         }
 
         // ------------------------------------------------------------------ menu
@@ -43,6 +48,94 @@ namespace FindTheExit.EditorTools
 
         [MenuItem("Find The Exit/Refresh Loop Copy")]
         public static void RefreshCopyMenu() => RefreshCopy(SceneManager.GetActiveScene(), true);
+
+        [MenuItem("Find The Exit/Repair Entrance Doorway + Sync Copy + Save")]
+        public static void RepairEntranceMenu()
+        {
+            var scene = SceneManager.GetActiveScene();
+            string result = RepairEntranceAndSave(scene);
+            EditorUtility.DisplayDialog("Find The Exit", result, "OK");
+        }
+
+        // One automatic run after this update (the entrance doorway had been walled up, which also walls up the
+        // copy's doorway right behind the EXIT door, so looping was blocked).
+        const string RepairKey = "FindTheExit.EntranceRepair.v1";
+        static double repairStart;
+
+        static void AutoRepairOnce()
+        {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating ||
+                MaintenanceRoomBuilder.AutoBuildPending || AbandonedOfficeBuilder.AutoBuildPending)
+            {
+                // Let the room builders run first (they rebuild the copy too); give up waiting after 3 minutes.
+                if (EditorApplication.timeSinceStartup - repairStart < 180.0) { EditorApplication.delayCall += AutoRepairOnce; return; }
+            }
+            if (EditorApplication.isPlayingOrWillChangePlaymode || EditorPrefs.GetBool(RepairKey + ":" + Application.dataPath, false)) return;
+            var scene = SceneManager.GetActiveScene();
+            var loop = Find<LevelLoop>(scene);
+            if (loop == null || loop.level == null || loop.exitDoor == null || loop.entrance == null) return;
+            EditorPrefs.SetBool(RepairKey + ":" + Application.dataPath, true);
+            string result = RepairEntranceAndSave(scene);
+            Debug.Log("[Find The Exit] " + result);
+        }
+
+        /// <summary>
+        /// Makes sure the entrance doorway is open (so the copy's doorway behind the EXIT door is too), that the
+        /// closed entrance door is in it, and that the first-loop wall exists; then rebuilds the copy from the
+        /// level as it is now and saves the scene.
+        /// </summary>
+        public static string RepairEntranceAndSave(Scene scene)
+        {
+            var log = new StringBuilder();
+            var loop = Find<LevelLoop>(scene);
+            if (loop == null || loop.level == null || loop.exitDoor == null || loop.entrance == null)
+                return "The loop isn't set up (Find The Exit > Set Up Loop).";
+            var exitPanel = PanelOf(loop.exitDoor.transform);
+            if (exitPanel == null) return "The EXIT door has no door panel.";
+
+            Undo.SetCurrentGroupName("Repair entrance doorway");
+            int undoGroup = Undo.GetCurrentGroup();
+
+            // Rebuilt below from the walls around the opened doorway.
+            if (loop.firstLoopWall != null)
+            {
+                Undo.RecordObject(loop, "Repair entrance doorway");
+                Undo.DestroyObjectImmediate(loop.firstLoopWall);
+                loop.firstLoopWall = null;
+            }
+
+            var pb = WorldBounds(exitPanel.gameObject);
+            float doorCenterX = pb.center.x;
+            var entrance = loop.entrance;
+            var opening = new Bounds(new Vector3(doorCenterX, DoorwayHeight * 0.5f, entrance.position.z),
+                                     new Vector3(DoorwayHalfWidth * 2f, DoorwayHeight, 0.8f));
+            var cut = CutDoorways(scene, opening, loop.level, log, "in the entrance doorway");
+            if (cut.Count == 0) log.AppendLine("• The entrance doorway was already open.");
+
+            if (entrance.GetComponentInChildren<Renderer>(true) == null)
+            {
+                Undo.RecordObject(entrance, "Repair entrance doorway");
+                entrance.rotation = loop.exitDoor.transform.rotation;
+                entrance.position = new Vector3(doorCenterX - pb.size.x * 0.5f, 0f, entrance.position.z);
+                MakeEntrancePanel(entrance, exitPanel);
+                log.AppendLine("• Put the closed entrance door back in the doorway (you see it from loop 2 on).");
+            }
+            if (!entrance.gameObject.activeSelf) { Undo.RecordObject(entrance.gameObject, "Repair"); entrance.gameObject.SetActive(true); }
+
+            loop.wallOffEntranceOnFirstLoop = true;
+            EnsureFirstLoopWall(loop);
+            log.AppendLine(loop.firstLoopWall != null
+                ? "• Made the wall that hides the entrance door on the first loop only."
+                : "• Couldn't make the first-loop wall (no box walls beside the doorway).");
+
+            RefreshCopy(scene, true);
+            log.AppendLine("• Rebuilt the \"next loop\" copy from the level as it is now.");
+            Undo.CollapseUndoOperations(undoGroup);
+            EditorSceneManager.MarkSceneDirty(scene);
+            bool saved = EditorSceneManager.SaveScene(scene);
+            log.AppendLine(saved ? "• Saved the scene." : "• Couldn't save the scene: press Ctrl+S.");
+            return "Entrance doorway repaired.\n\n" + log;
+        }
 
         static void OfferSetupIfNeeded()
         {
@@ -396,6 +489,7 @@ namespace FindTheExit.EditorTools
             if (!scene.IsValid() || !scene.isLoaded) return;
             var loop = Find<LevelLoop>(scene);
             if (loop == null || loop.level == null || loop.exitDoor == null || loop.entrance == null) return;
+            EnsureFirstLoopWall(loop);
 
             string sig = Signature(loop);
             var existing = All<LevelLoopCopy>(scene).ToList();
@@ -414,6 +508,10 @@ namespace FindTheExit.EditorTools
             string entrancePath = PathFrom(level, loop.entrance);
             var copyEntrance = entrancePath != null ? copyGo.transform.Find(entrancePath) : null;
             if (copyEntrance != null) Object.DestroyImmediate(copyEntrance.gameObject);
+            // ...and the wall that fills it on the first loop.
+            string wallPath = loop.firstLoopWall != null ? PathFrom(level, loop.firstLoopWall.transform) : null;
+            var copyWall = wallPath != null ? copyGo.transform.Find(wallPath) : null;
+            if (copyWall != null) Object.DestroyImmediate(copyWall.gameObject);
 
             // Nothing in the copy is interactive.
             foreach (var d in copyGo.GetComponentsInChildren<ExitDoor>(true)) d.enabled = false;
@@ -448,6 +546,30 @@ namespace FindTheExit.EditorTools
                 tr.gameObject.hideFlags |= HideFlags.NotEditable;
 
             EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        /// <summary>
+        /// Makes the wall piece that hides the entrance door on the first loop (if it's missing). It's built here in
+        /// the editor because in Play mode the walls are already static-batched and can't be copied any more.
+        /// Kept switched off in the editor so you can see and edit the doorway; LevelLoop switches it on.
+        /// </summary>
+        static void EnsureFirstLoopWall(LevelLoop loop)
+        {
+            if (!loop.wallOffEntranceOnFirstLoop || loop.firstLoopWall != null) return;
+            // Nothing to hide if the entrance has no door panel (the doorway is already solid wall).
+            if (loop.entrance.GetComponentInChildren<Renderer>(true) == null) return;
+            var wall = LevelLoop.BuildEntranceWall(loop.entrance, loop.level);
+            if (wall == null)
+            {
+                Debug.LogWarning("[Find The Exit] Couldn't build the first-loop wall for the entrance doorway (no box walls found around it).");
+                return;
+            }
+            wall.SetActive(false);
+            Undo.RegisterCreatedObjectUndo(wall, "First-loop entrance wall");
+            Undo.RecordObject(loop, "First-loop entrance wall");
+            loop.firstLoopWall = wall;
+            EditorUtility.SetDirty(loop);
+            EditorSceneManager.MarkSceneDirty(loop.gameObject.scene);
         }
 
         static void RemoveCopies(Scene scene)
