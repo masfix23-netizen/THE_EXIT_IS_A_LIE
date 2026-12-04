@@ -42,12 +42,12 @@ namespace FindTheExit.EditorTools
 
         const string GenDir = "Assets/FindTheExit/Generated";
         const string MatDir = GenDir + "/Materials";
-        const string Liminal = "Assets/kenney_retro-textures-liminal_1.1/PNG/";
-        const string VnbDir = "Assets/VNB - Office Set/Prefabs/";
-        const string KitDir = "Assets/Furniture Kit-zip/";
-        const string CartoonOffice = "Assets/Cartoon_Office_Pack_Free/Cartoon_Office_Pack_Free/Individual/";
-        const string DoorFbx = "Assets/door-pack-asset-key-pack-one-material/source/doors.fbx";
-        const string DoorTex = "Assets/door-pack-asset-key-pack-one-material/textures/";
+        const string Liminal = "Assets/Art Packs/Kenney/Retro Textures Liminal/PNG/";
+        const string VnbDir = "Assets/Art Packs/VNB Office Set/Prefabs/";
+        const string KitDir = "Assets/Art Packs/Kenney/Furniture Kit/";
+        const string CartoonOffice = "Assets/Art Packs/Cartoon Office Pack/Cartoon_Office_Pack_Free/Individual/";
+        const string DoorFbx = "Assets/Art Packs/Door and Key Pack/source/doors.fbx";
+        const string DoorTex = "Assets/Art Packs/Door and Key Pack/textures/";
         const float CartoonFront = -90f;
         const float VnbScale = 0.85f;
 

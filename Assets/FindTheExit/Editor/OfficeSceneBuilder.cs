@@ -21,11 +21,11 @@ namespace FindTheExit.EditorTools
         const string OldNightScenePath = "Assets/Scenes/OfficeNight.unity"; // first (night) version, removed on rebuild
         const string GenDir = "Assets/FindTheExit/Generated";
         const string MatDir = GenDir + "/Materials";
-        const string Kenney = "Assets/kenney_retro-textures-liminal_1.1/PNG/";
-        const string OfficePack = "Assets/Cartoon_Office_Pack_Free/Cartoon_Office_Pack_Free/";
-        const string WarehousePack = "Assets/Cartoon_Warehouse_Pack_Free/Cartoon_Warehouse_Pack_Free/";
-        const string OfficeFreePack = "Assets/office free pack/";
-        const string MetalPack = "Assets/free metal pack/";
+        const string Kenney = "Assets/Art Packs/Kenney/Retro Textures Liminal/PNG/";
+        const string OfficePack = "Assets/Art Packs/Cartoon Office Pack/Cartoon_Office_Pack_Free/";
+        const string WarehousePack = "Assets/Art Packs/Cartoon Warehouse Pack/Cartoon_Warehouse_Pack_Free/";
+        const string OfficeFreePack = "Assets/Art Packs/Office Free Pack/";
+        const string MetalPack = "Assets/Art Packs/Free Metal Pack/";
 
         // The cartoon packs face -X in their source files, which ends up as +X in Unity.
         // "Facing" angles below are yaw angles where 0 = +Z (north). Adjust if a pack looks backwards.

@@ -40,7 +40,7 @@ namespace FindTheExit
             if (cam == null) cam = Camera.main;
 
             lookedAt = IsLookedAt();
-            if (lookedAt && Input.GetKeyDown(key))
+            if (lookedAt && Input.GetKeyDown(key) && !Dialogue.IsOpen)
             {
                 rattle = 1f;
                 Dialogue.Say(message);

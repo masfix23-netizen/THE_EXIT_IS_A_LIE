@@ -88,7 +88,7 @@ namespace FindTheExit
                 if (target == 0 && amount <= 0.001f)
                 {
                     lookedAt = IsLookedAt();
-                    if (lookedAt && Input.GetKeyDown(key)) target = 1;
+                    if (lookedAt && Input.GetKeyDown(key) && !Dialogue.IsOpen) target = 1;
                 }
                 else if (target == 1 && amount >= 1f)
                 {

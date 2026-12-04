@@ -1,178 +1,236 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace FindTheExit
 {
-    /// <summary>
-    /// Subtitle-style dialogue at the bottom of the screen: a small dark box with the speaker's name ("YOU")
-    /// and the line typed out letter by letter. Call <see cref="Say"/> from anywhere; it creates itself.
-    /// </summary>
     public class Dialogue : MonoBehaviour
     {
-        [Tooltip("Letters typed per second.")]
-        public float lettersPerSecond = 38f;
-        [Tooltip("Extra pause after . , ! ? (seconds).")]
-        public float punctuationPause = 0.12f;
+        public const string EntityName = "The Supervisor";
+
+        public float lettersPerSecond = 40f;
+        public KeyCode continueKey = KeyCode.E;
 
         static Dialogue instance;
-        string speaker, line;
-        float typed;          // how many letters are showing (fractional)
-        float pause;          // punctuation pause left
-        float hold;           // seconds to stay after the line is fully typed
-        float alpha;          // fade of the whole box
-        GUIStyle nameStyle, textStyle;
 
-        static readonly Color BoxColor = new Color(0f, 0f, 0f, 0.72f);
-        static readonly Color NameColor = new Color(1f, 0.86f, 0.55f, 1f);
+        Queue<string> lines = new Queue<string>();
+        string speaker = "";
+        bool entity = false;
+        string currentLine = null;
+        float lettersShown = 0f;
+        int lettersPlayed = 0;
+        int openedFrame = -1;
+        int closedFrame = -1;
 
-        /// <summary>Shows a line of dialogue. Saying the line that's already up just keeps it up a bit longer.</summary>
-        public static void Say(string text, string who = "YOU", float holdSeconds = -1f)
+        AudioSource audioSource;
+        AudioClip playerVoice;
+        AudioClip otherVoice;
+        AudioClip entityVoice;
+
+        Font font;
+        GUIStyle nameStyle, textStyle, continueStyle;
+
+        public static bool IsOpen
         {
-            if (string.IsNullOrEmpty(text)) return;
-            if (instance == null)
-            {
-                var go = new GameObject("Dialogue");
-                DontDestroyOnLoad(go);
-                instance = go.AddComponent<Dialogue>();
-            }
-            instance.Show(text, who, holdSeconds);
+            get { return instance != null && (instance.currentLine != null || instance.closedFrame == Time.frameCount); }
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => instance = null;
-
-        void Show(string text, string who, float holdSeconds)
+        void Awake()
         {
-            float h = holdSeconds > 0f ? holdSeconds : 1.6f + text.Length * 0.045f;
-            if (text == line && who == speaker && alpha > 0.05f)
+            audioSource = gameObject.AddComponent<AudioSource>();
+            audioSource.volume = 0.5f;
+            playerVoice = MakeBlip(220f, 0.3f);
+            otherVoice = MakeBlip(330f, 0.6f);
+            entityVoice = MakeBlip(95f, 0.9f);
+        }
+
+        public static void Say(string text, string who = "YOU")
+        {
+            Show(new string[] { text }, who, false);
+        }
+
+        public static void Say(string[] newLines, string who = "YOU")
+        {
+            Show(newLines, who, false);
+        }
+
+        public static void EntitySay(string[] newLines)
+        {
+            Show(newLines, EntityName, true);
+        }
+
+        static void Show(string[] newLines, string who, bool isEntity)
+        {
+            if (newLines == null || newLines.Length == 0) return;
+
+            if (instance == null)
             {
-                hold = Mathf.Max(hold, h);
-                return;
+                GameObject go = new GameObject("Dialogue");
+                instance = go.AddComponent<Dialogue>();
             }
-            speaker = who;
-            line = text;
-            typed = 0f;
-            pause = 0f;
-            hold = h;
+
+            if (newLines.Length == 1 && newLines[0] == instance.currentLine) return;
+
+            instance.speaker = who;
+            instance.entity = isEntity;
+            instance.lines.Clear();
+            foreach (string line in newLines)
+                instance.lines.Enqueue(line);
+            instance.NextLine();
+        }
+
+        void NextLine()
+        {
+            if (lines.Count > 0)
+            {
+                currentLine = lines.Dequeue();
+                lettersShown = 0f;
+                lettersPlayed = 0;
+                openedFrame = Time.frameCount;
+            }
+            else
+            {
+                currentLine = null;
+                closedFrame = Time.frameCount;
+            }
         }
 
         void Update()
         {
-            if (line == null) { alpha = 0f; return; }
-            float dt = Time.unscaledDeltaTime;
-            if (typed < line.Length)
+            if (currentLine == null) return;
+
+            lettersShown += lettersPerSecond * Time.deltaTime;
+
+            int count = Mathf.Min(Mathf.FloorToInt(lettersShown), currentLine.Length);
+            if (count > lettersPlayed)
             {
-                alpha = Mathf.MoveTowards(alpha, 1f, dt * 6f);
-                if (pause > 0f) { pause -= dt; return; }
-                int before = Mathf.FloorToInt(typed);
-                typed = Mathf.Min(line.Length, typed + dt * lettersPerSecond);
-                int after = Mathf.FloorToInt(typed);
-                if (after > before && after < line.Length && ".,!?".IndexOf(line[after - 1]) >= 0)
-                    pause = punctuationPause * (line[after - 1] == ',' ? 0.5f : 1f);
+                char letter = currentLine[count - 1];
+                if (char.IsLetterOrDigit(letter)) PlayLetterSound();
+                lettersPlayed = count;
             }
-            else if (hold > 0f)
+
+            if (Input.GetKeyDown(continueKey) && Time.frameCount != openedFrame)
             {
-                alpha = Mathf.MoveTowards(alpha, 1f, dt * 6f);
-                hold -= dt;
+                if (lettersShown < currentLine.Length)
+                {
+                    lettersShown = currentLine.Length;
+                    lettersPlayed = currentLine.Length;
+                }
+                else
+                {
+                    NextLine();
+                }
+            }
+        }
+
+        void PlayLetterSound()
+        {
+            if (entity)
+            {
+                audioSource.pitch = Random.Range(0.85f, 0.97f);
+                audioSource.PlayOneShot(entityVoice);
             }
             else
             {
-                alpha = Mathf.MoveTowards(alpha, 0f, dt * 2.5f);
-                if (alpha <= 0f) line = null;
+                audioSource.pitch = Random.Range(0.92f, 1.08f);
+                audioSource.PlayOneShot(speaker == "YOU" ? playerVoice : otherVoice);
             }
+        }
+
+        AudioClip MakeBlip(float frequency, float brightness)
+        {
+            int sampleRate = 44100;
+            int length = sampleRate / 20;
+            float[] samples = new float[length];
+
+            for (int i = 0; i < length; i++)
+            {
+                float time = (float)i / sampleRate;
+                float fade = 1f - (float)i / length;
+                float wave = Mathf.Sin(2f * Mathf.PI * frequency * time)
+                           + brightness * Mathf.Sin(2f * Mathf.PI * frequency * 3f * time);
+                samples[i] = wave * fade * fade * 0.3f;
+            }
+
+            AudioClip clip = AudioClip.Create("Voice", length, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
         }
 
         void OnGUI()
         {
-            if (line == null || alpha <= 0f || Event.current.type != EventType.Repaint) return;
-            float u = Screen.height;
-            if (nameStyle == null)
+            if (currentLine == null) return;
+            if (nameStyle == null) MakeStyles();
+
+            float s = Screen.height / 720f;
+            nameStyle.fontSize = Mathf.RoundToInt(22 * s);
+            textStyle.fontSize = Mathf.RoundToInt(19 * s);
+            continueStyle.fontSize = Mathf.RoundToInt(12 * s);
+
+            Color border, panel;
+            if (entity)
             {
-                nameStyle = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Overflow, padding = new RectOffset() };
-                textStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, wordWrap = true, richText = true, padding = new RectOffset() };
+                border = new Color(0.3f, 0.24f, 0.24f);
+                panel = new Color(0.09f, 0.08f, 0.08f, 0.96f);
+                nameStyle.normal.textColor = new Color(0.78f, 0.6f, 0.56f);
+                textStyle.normal.textColor = new Color(0.9f, 0.88f, 0.86f);
+                continueStyle.normal.textColor = new Color(0.55f, 0.5f, 0.49f);
             }
-            nameStyle.fontSize = Mathf.RoundToInt(u * 0.0165f);
-            textStyle.fontSize = Mathf.RoundToInt(u * 0.027f);
-
-            // Box: as wide as the line needs (wrapping past ~half the screen), sized for the whole line up front so
-            // it doesn't grow while the letters type in.
-            float padX = u * 0.032f, padTop = u * 0.026f, padBottom = u * 0.02f;
-            float maxW = Mathf.Min(Screen.width * 0.56f, u * 1.1f);
-            string plain = Plain(line);
-            float lineW = textStyle.CalcSize(new GUIContent(plain)).x;
-            float innerW = Mathf.Clamp(lineW + 2f, u * 0.2f, maxW - padX * 2f);
-            float textH = textStyle.CalcHeight(new GUIContent(plain), innerW);
-            float width = innerW + padX * 2f, height = padTop + textH + padBottom;
-            float slide = (1f - alpha) * u * 0.014f;
-            var box = new Rect((Screen.width - width) * 0.5f, Screen.height - u * 0.06f - height + slide, width, height);
-            float radius = u * 0.012f;
-
-            var prev = GUI.color;
-            // Soft edge, then the box, then a hairline border.
-            for (int i = 3; i >= 1; i--)
+            else
             {
-                float g = u * 0.004f * i;
-                Fill(new Rect(box.x - g, box.y - g, box.width + g * 2f, box.height + g * 2f), new Color(0f, 0f, 0f, 0.07f * alpha), radius + g);
-            }
-            Fill(box, new Color(BoxColor.r, BoxColor.g, BoxColor.b, BoxColor.a * alpha), radius);
-            GUI.DrawTexture(box, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, new Color(1f, 1f, 1f, 0.07f * alpha), 1f, radius);
-
-            // Speaker tag: a small dark pill in the middle of the top edge, sitting a little above it.
-            if (!string.IsNullOrEmpty(speaker))
-            {
-                float spacing = nameStyle.fontSize * 0.32f, nameW = 0f;
-                var widths = new float[speaker.Length];
-                for (int i = 0; i < speaker.Length; i++)
-                {
-                    widths[i] = nameStyle.CalcSize(new GUIContent(speaker[i].ToString())).x;
-                    nameW += widths[i] + (i > 0 ? spacing : 0f);
-                }
-                float tagH = nameStyle.fontSize * 1.9f, tagW = nameW + tagH * 1.3f;
-                var tag = new Rect(box.center.x - tagW * 0.5f, box.y - tagH * 0.72f, tagW, tagH);
-                Fill(tag, new Color(0.03f, 0.03f, 0.035f, 0.92f * alpha), tagH * 0.5f);
-                GUI.DrawTexture(tag, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f,
-                                new Color(NameColor.r, NameColor.g, NameColor.b, 0.38f * alpha), 1f, tagH * 0.5f);
-                float x = tag.center.x - nameW * 0.5f;
-                for (int i = 0; i < speaker.Length; i++)
-                {
-                    var r = new Rect(x, tag.y, widths[i], tag.height);
-                    GUI.color = new Color(NameColor.r, NameColor.g, NameColor.b, alpha);
-                    GUI.Label(r, speaker[i].ToString(), nameStyle);
-                    x += widths[i] + spacing;
-                }
+                border = new Color(0.42f, 0.42f, 0.44f);
+                panel = new Color(0.86f, 0.86f, 0.86f);
+                nameStyle.normal.textColor = new Color(0.33f, 0.33f, 0.35f);
+                textStyle.normal.textColor = new Color(0.12f, 0.12f, 0.13f);
+                continueStyle.normal.textColor = new Color(0.4f, 0.4f, 0.42f);
             }
 
-            // The line: the whole text is laid out (untyped letters invisible) so centred text doesn't shift as it
-            // types, and the newest letter fades in.
-            var textRect = new Rect(box.x + padX, box.y + padTop, innerW, textH);
-            GUI.color = Color.white;
-            GUI.Label(new Rect(textRect.x + 1.5f, textRect.y + 1.5f, textRect.width, textRect.height), Typed(0f, 0f, 0f, 0.55f * alpha), textStyle);
-            GUI.Label(textRect, Typed(1f, 0.97f, 0.93f, alpha), textStyle);
-            GUI.color = prev;
+            float width = 560 * s;
+            float pad = 22 * s;
+            float textWidth = width - 6 * s - pad * 2;
+            float textHeight = textStyle.CalcHeight(new GUIContent(currentLine), textWidth);
+            float height = 50 * s + textHeight + 36 * s;
+
+            Rect box = new Rect((Screen.width - width) / 2, Screen.height - height - 30 * s, width, height);
+            if (entity)
+            {
+                box.x += Random.Range(-0.35f, 0.35f) * s;
+                box.y += Random.Range(-0.35f, 0.35f) * s;
+            }
+
+            DrawBox(new Rect(box.x + 5 * s, box.y + 5 * s, box.width, box.height), new Color(0f, 0f, 0f, 0.3f), 8 * s);
+            DrawBox(box, border, 8 * s);
+            Rect inside = new Rect(box.x + 3 * s, box.y + 3 * s, box.width - 6 * s, box.height - 6 * s);
+            DrawBox(inside, panel, 6 * s);
+
+            GUI.Label(new Rect(inside.x + pad, inside.y + 14 * s, textWidth, 30 * s), speaker, nameStyle);
+
+            int count = Mathf.Min(Mathf.FloorToInt(lettersShown), currentLine.Length);
+            GUI.Label(new Rect(inside.x + pad, inside.y + 50 * s, textWidth, textHeight), currentLine.Substring(0, count), textStyle);
+
+            if (count >= currentLine.Length && Time.time % 1f < 0.7f)
+                GUI.Label(new Rect(inside.x, inside.yMax - 26 * s, inside.width - pad, 20 * s), "Press " + continueKey + " to continue >>", continueStyle);
         }
 
-        static void Fill(Rect r, Color c, float radius) =>
-            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, c, 0f, radius);
-
-        /// <summary>The line as rich text: typed letters in the given colour, the next one fading in, the rest invisible.</summary>
-        string Typed(float r, float g, float b, float a)
+        void MakeStyles()
         {
-            string text = Plain(line);
-            int n = Mathf.Clamp(Mathf.FloorToInt(typed), 0, text.Length);
-            string col = ColorUtility.ToHtmlStringRGB(new Color(r, g, b));
-            var sb = new System.Text.StringBuilder(text.Length + 64);
-            sb.Append("<color=#").Append(col).Append(Hex(a)).Append('>').Append(text, 0, n).Append("</color>");
-            if (n < text.Length)
-            {
-                float part = typed - n;
-                sb.Append("<color=#").Append(col).Append(Hex(a * part)).Append('>').Append(text[n]).Append("</color>");
-                if (n + 1 < text.Length) sb.Append("<color=#00000000>").Append(text, n + 1, text.Length - n - 1).Append("</color>");
-            }
-            return sb.ToString();
+            font = Resources.Load<Font>("Fonts/MAIN FONT");
+
+            nameStyle = new GUIStyle(GUI.skin.label);
+            nameStyle.font = font;
+            nameStyle.fontStyle = FontStyle.Bold;
+
+            textStyle = new GUIStyle(GUI.skin.label);
+            textStyle.font = font;
+            textStyle.wordWrap = true;
+
+            continueStyle = new GUIStyle(GUI.skin.label);
+            continueStyle.font = font;
+            continueStyle.alignment = TextAnchor.MiddleRight;
         }
 
-        static string Hex(float a) => Mathf.RoundToInt(Mathf.Clamp01(a) * 255f).ToString("X2");
-
-        // Dialogue text is drawn as rich text, so keep any '<' in a line from being read as a tag.
-        static string Plain(string s) => s.Replace('<', '‹').Replace('>', '›');
+        static void DrawBox(Rect rect, Color color, float cornerRadius)
+        {
+            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, color, 0f, cornerRadius);
+        }
     }
 }

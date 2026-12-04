@@ -72,7 +72,7 @@ namespace FindTheExit
 
             bool settled = amount <= 0.001f || amount >= 0.999f;
             lookedAt = settled && IsLookedAt();
-            if (lookedAt && Input.GetKeyDown(key))
+            if (lookedAt && Input.GetKeyDown(key) && !Dialogue.IsOpen)
             {
                 if (unlocked) target = target == 1 ? 0 : 1;
                 else if (Inventory.Instance != null && Inventory.Instance.Consume(requiredItem))

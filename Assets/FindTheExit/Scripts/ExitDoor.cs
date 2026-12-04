@@ -84,7 +84,7 @@ namespace FindTheExit
                 if (amount <= 0.001f && target == 0)
                 {
                     lookedAt = IsLookedAt();
-                    if (lookedAt && Input.GetKeyDown(key))
+                    if (lookedAt && Input.GetKeyDown(key) && !Dialogue.IsOpen)
                     {
                         target = 1;
                         swingSign = side < 0f ? 1f : -1f;   // swing away from the player

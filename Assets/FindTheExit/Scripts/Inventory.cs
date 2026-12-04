@@ -46,7 +46,7 @@ namespace FindTheExit
         public static bool IsTaken(string id) => !string.IsNullOrEmpty(id) && taken.Contains(id);
 
         /// <summary>Shows a line in the dialogue box at the bottom of the screen (spoken by "YOU").</summary>
-        public static void ShowMessage(string text, float seconds = -1f) => Dialogue.Say(text, "YOU", seconds);
+        public static void ShowMessage(string text) => Dialogue.Say(text, "YOU");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AutoAdd()
@@ -109,7 +109,7 @@ namespace FindTheExit
             if (Mathf.Abs(wheel) > 0.01f) Select((selected + (wheel < 0f ? 1 : SlotCount - 1)) % SlotCount);
 
             lookedAt = FindLookedAt();
-            if (lookedAt != null && Input.GetKeyDown(pickupKey)) Take(lookedAt);
+            if (lookedAt != null && Input.GetKeyDown(pickupKey) && !Dialogue.IsOpen) Take(lookedAt);
             if (Input.GetKeyDown(dropKey)) Drop();
 
             promptPop = Mathf.MoveTowards(promptPop, lookedAt != null ? 1f : 0f, Time.deltaTime * 8f);

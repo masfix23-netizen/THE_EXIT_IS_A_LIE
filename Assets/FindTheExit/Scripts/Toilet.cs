@@ -144,7 +144,7 @@ namespace FindTheExit
             if (cam == null) cam = Camera.main;
 
             looking = LookedAt();
-            if (looking != Action.None && Input.GetKeyDown(key))
+            if (looking != Action.None && Input.GetKeyDown(key) && !Dialogue.IsOpen)
             {
                 if (looking == Action.Seat)
                 {

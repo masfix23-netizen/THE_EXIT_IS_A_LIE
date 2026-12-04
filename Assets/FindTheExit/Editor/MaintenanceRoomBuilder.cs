@@ -34,13 +34,13 @@ namespace FindTheExit.EditorTools
         const string ClaudeRoomName = "Claude's Room (hidden - tick it on to compare)";
         const string HiddenTag = " (hidden - cut by secret door)";
         const string MatDir = "Assets/FindTheExit/Generated/Materials";
-        const string Liminal = "Assets/kenney_retro-textures-liminal_1.1/PNG/";
-        const string Factory = "Assets/kenney_factory-kit_3.0/Models/FBX format/";
-        const string Proto = "Assets/kenney_prototype-kit (1)/Models/FBX format/";
-        const string Warehouse = "Assets/Cartoon_Warehouse_Pack_Free/Cartoon_Warehouse_Pack_Free/Individual/";
-        const string KayKit = "Assets/KayKit_Mixed_Bag_1_FREE/KayKit_Mixed_Bag_1_FREE/Assets/fbx(unity)/";
-        const string PipesPack = "Assets/Asset/PipesPack/prefab/PipeSet/";
-        const string FurnitureKit = "Assets/Furniture Kit-zip/";
+        const string Liminal = "Assets/Art Packs/Kenney/Retro Textures Liminal/PNG/";
+        const string Factory = "Assets/Art Packs/Kenney/Factory Kit/Models/FBX format/";
+        const string Proto = "Assets/Art Packs/Kenney/Prototype Kit/Models/FBX format/";
+        const string Warehouse = "Assets/Art Packs/Cartoon Warehouse Pack/Cartoon_Warehouse_Pack_Free/Individual/";
+        const string KayKit = "Assets/Art Packs/KayKit Mixed Bag/KayKit_Mixed_Bag_1_FREE/Assets/fbx(unity)/";
+        const string PipesPack = "Assets/Art Packs/Pipes Pack/PipesPack/prefab/PipeSet/";
+        const string FurnitureKit = "Assets/Art Packs/Kenney/Furniture Kit/";
 
         // Which side of the corridor (-1 = left-hand wall walking to the exit, +1 = right). The room is big, so it
         // has to be on the left: on the right it would show through the office windows.
@@ -788,7 +788,7 @@ namespace FindTheExit.EditorTools
         /// </summary>
         static void PipeTexture(Material m)
         {
-            const string dir = "Assets/Asset/PipesPack/Textures/Pipe3/";
+            const string dir = "Assets/Art Packs/Pipes Pack/PipesPack/Textures/Pipe3/";
             var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "Pipe3_albedo.png");
             var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "Pipe3_normal.png");
             if (albedo == null) return;
