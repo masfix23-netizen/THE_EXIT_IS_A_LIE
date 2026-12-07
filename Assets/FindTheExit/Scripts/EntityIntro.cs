@@ -8,7 +8,7 @@ namespace FindTheExit
         [TextArea]
         public string[] welcomeLines =
         {
-            "Greetings, human! And welcome to your new and improved position at my oh so lovely company!",
+            "Greetings, and welcome to your new and improved position at my company!",
             "Please, do make yourself at home. After all, you won't be leaving until I say so.",
             "Which, of course, will be whenever I feel you've done enough work.",
             "So, go on. Get to it!"

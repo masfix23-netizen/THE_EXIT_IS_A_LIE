@@ -23,6 +23,13 @@ namespace FindTheExit
         public float openAngle = -95f;
         public float openSpeed = 1.6f;   // fraction of the swing per second
         public float closeSpeed = 1.1f;
+        [Tooltip("Stays locked until the lever in the private rooms has been pulled.")]
+        public bool lockedUntilLever = false;
+        [Tooltip("Stays locked until the right code has been typed into a keypad.")]
+        public bool lockedUntilCode = false;
+        public string lockedMessage = "It seems to be locked.";
+
+        public bool IsLocked => (lockedUntilLever && !Lever.IsPulled) || (lockedUntilCode && !Keypad.Solved);
 
         float amount;   // 0 = closed, 1 = fully open
         int target;     // 0 or 1
@@ -86,8 +93,15 @@ namespace FindTheExit
                     lookedAt = IsLookedAt();
                     if (lookedAt && Input.GetKeyDown(key) && !Dialogue.IsOpen)
                     {
-                        target = 1;
-                        swingSign = side < 0f ? 1f : -1f;   // swing away from the player
+                        if (IsLocked)
+                        {
+                            Dialogue.Say(lockedMessage);
+                        }
+                        else
+                        {
+                            target = 1;
+                            swingSign = side < 0f ? 1f : -1f;   // swing away from the player
+                        }
                     }
                 }
                 else if (target == 1 && amount >= 1f)
@@ -133,6 +147,15 @@ namespace FindTheExit
             GUI.color = new Color(1f, 1f, 1f, t);
             GUI.DrawTexture(r, keyIcon, ScaleMode.ScaleToFit, true);
             GUI.color = prev;
+        }
+
+        /// <summary>Swing the door open away from the player (used by the keypad).</summary>
+        public void Open()
+        {
+            if (target == 1) return;
+            float side = player != null ? Vector3.Dot(player.position - ClosedCenter, ClosedForward) : 1f;
+            target = 1;
+            swingSign = side < 0f ? 1f : -1f;
         }
 
         /// <summary>Snap the door shut instantly.</summary>

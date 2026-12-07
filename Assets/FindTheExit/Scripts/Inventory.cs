@@ -102,6 +102,7 @@ namespace FindTheExit
         void Update()
         {
             if (cam == null) cam = Camera.main;
+            if (FirstPersonController.InputBlocked) return;
 
             if (Input.GetKeyDown(KeyCode.Alpha1)) Select(0);
             if (Input.GetKeyDown(KeyCode.Alpha2)) Select(1);

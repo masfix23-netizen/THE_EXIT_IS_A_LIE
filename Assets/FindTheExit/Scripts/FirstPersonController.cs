@@ -30,6 +30,9 @@ namespace FindTheExit
         public float dotSize = 0.0075f;
         public Color dotColor = new Color(1f, 1f, 1f, 0.9f);
 
+        /// <summary>Set to true to freeze the player (e.g. while typing on a keypad). The mouse cursor is left alone.</summary>
+        public static bool InputBlocked = false;
+
         CharacterController controller;
         Vector3 velocity;          // world-space velocity (horizontal + vertical)
         float pitch;
@@ -41,6 +44,7 @@ namespace FindTheExit
         void Awake()
         {
             controller = GetComponent<CharacterController>();
+            InputBlocked = false;
             if (cameraPivot == null && Camera.main != null) cameraPivot = Camera.main.transform;
             if (cameraPivot != null) pivotRestLocalPos = cameraPivot.localPosition;
             dotTexture = MakeDotTexture(64);
@@ -61,6 +65,7 @@ namespace FindTheExit
 
         void Update()
         {
+            if (InputBlocked) return;
             if (Input.GetKeyDown(KeyCode.Escape)) LockCursor(false);
             if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked) LockCursor(true);
 

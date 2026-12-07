@@ -34,7 +34,9 @@ namespace FindTheExit.EditorTools
         public const string KeyPart = "C_Key_B";
         const string HiddenTag = " (hidden - cut by loop 5 door)";
         const int DoorLoop = 5;
-        const int LayoutVersion = 5;
+        const int LayoutVersion = 6;
+        const string DoorCode = "1406";
+        const string SignFontPath = "Assets/FindTheExit/Resources/Fonts/MAIN FONT.otf";
         // Door pack: the classic panelled door and its frame (the "OLD" plank doors looked like a shed).
         // Doors: built like the level's EXIT door (same slab, size and thin dark frame), with other textures.
         static Material OfficeDoorMat => OfficeSceneBuilder.Mat("Door_Wood", Liminal + "door_wood.png", Color.white, 0.25f);
@@ -469,13 +471,20 @@ namespace FindTheExit.EditorTools
                 float s = Vector3.Dot(-hanging.hinge.forward, Vector3.left) > 0f ? 1f : -1f;
                 hanging.hinge.rotation *= Quaternion.Euler(0f, s * 72f, 0f);
             }
-            var exit = ExitStyleDoor(doors, "Exit (locked)", xE - L - w0, xE - L, zc, Vector3.right, InnerDoorMat);
+            var exit = ExitStyleDoor(doors, "Private offices door (keypad " + DoorCode + ")", xE - L - w0, xE - L, zc, Vector3.right, InnerDoorMat);
+            ExitDoor exitDoor = null;
             if (exit.hinge != null)
             {
-                var ld = exit.hinge.gameObject.AddComponent<LockedDoor>();
-                ld.roomSide = Vector3.right;
-                ld.message = "It seems to be locked.";
+                exitDoor = exit.hinge.gameObject.AddComponent<ExitDoor>();
+                exitDoor.width = OpeningW + 0.034f;
+                exitDoor.lockedUntilCode = true;
+                exitDoor.lockedMessage = "It's locked. There's a keypad next to it.";
             }
+
+            // --- 12. the private offices behind the far door: a corridor, then David's office, Nan's meeting room and Phillippe's office
+            var signFont = AssetDatabase.LoadAssetAtPath<Font>(SignFontPath);
+            var signMat = SignTextMat(signFont);
+            BuildPrivateOffices();
 
             // (No colour grade any more: the room uses the same look as the rest of the level.)
             if (AssetDatabase.LoadAssetAtPath<Object>(GenDir + "/AbandonedVolumeProfile.asset") != null)
@@ -490,7 +499,9 @@ namespace FindTheExit.EditorTools
                    "• From loop 5 an old wooden door appears in the office's west wall (\"" + wallMf.name.Replace(HiddenTag, "") + "\"). " +
                    "It's locked: the old key is on the shelf in the secret maintenance room's storage cupboard.\n" +
                    "• Behind it: a long, forgotten open-plan office from your sketch, with " + (clusterNo * 4) + " desks " +
-                   "(under \"" + RootName + "\" in the level). Its far door won't budge yet.\n" +
+                   "(under \"" + RootName + "\" in the level).\n" +
+                   "• Its far door has a keypad: the code is " + DoorCode + ", written on a sticky note on a desk near that door. " +
+                   "Behind it are the private offices (David, Nan, Phillippe). The lever in Phillippe's office unlocks the conference room door.\n" +
                    "• Inventory: E picks things up (2 slots, bottom left), 1/2 or the mouse wheel to choose, G to drop.\n\n" +
                    "Press Ctrl+S to save the scene. Find The Exit > Build Abandoned Department rebuilds it.";
 
@@ -544,6 +555,7 @@ namespace FindTheExit.EditorTools
                 if (rng.NextDouble() < 0.12) Vnb("Furniture/lamp_small", parent, T(-len * 0.4f, -depth * 0.25f), yaw, false);
                 if (id == 9) MakePickup(Vnb("Office/stapler", parent, T(len * 0.3f, depth * 0.25f), R(0f, 360f), false),
                                         "stapler", "Stapler", "stapler#abandoned", new Vector3(-20f, 30f, 0f));
+                if (id == 25) CodeNote(parent, T(0.12f, depth * 0.28f), yaw + 8f);
                 if (id == 26) MakePickup(Vnb("Deco/small_painting_2", parent, T(-len * 0.3f, -depth * 0.2f), yaw + 160f, false),
                                          "old_photo", "Old photo", "photo#abandoned", new Vector3(0f, 180f, 0f));
                 if (rng.NextDouble() < 0.5)
@@ -560,6 +572,222 @@ namespace FindTheExit.EditorTools
                     var chair = Vnb(chairs[rng.Next(chairs.Length)], parent, chairAt, Yaw(-sitter) + R(-55f, 55f));
                     if (rng.NextDouble() < 0.13) Topple(chair, 0f, rng.NextDouble() < 0.5 ? 85f : -85f);
                 }
+            }
+
+            // The sticky note with the keypad code, on a desk near the far door. E reads it.
+            void CodeNote(Transform parent, Vector3 at, float yaw)
+            {
+                var note = Vnb("Deco/sticky_note_b", parent, at, yaw, false);
+                if (note == null) return;
+                note.name = "Sticky note (door code " + DoorCode + ")";
+                note.transform.localScale *= 1.4f;
+                var rot = note.transform.rotation;
+                note.transform.rotation = Quaternion.identity;
+                var nb = OfficeSceneBuilder.WorldBounds(note);
+                var bc = note.AddComponent<BoxCollider>();
+                bc.center = note.transform.InverseTransformPoint(nb.center);
+                bc.size = Vector3.Max(nb.size + Vector3.one * 0.05f, Vector3.one * 0.12f);
+                note.transform.rotation = rot;
+                var n = note.AddComponent<Note>();
+                n.lines = new[]
+                {
+                    "A sticky note, stuck to the desk.",
+                    "It says: \"PRIVATE OFFICES - " + DoorCode + "\"",
+                    "Great security."
+                };
+            }
+
+            void BuildPrivateOffices()
+            {
+                var suite = Group("Private Offices");
+                var sShell = Group("Shell", suite);
+                var sDoors = Group("Doors", suite);
+                var sLights = Group("Lights", suite);
+                var david = Group("David's office", suite);
+                var nan = Group("Nan's room", suite);
+                var phil = Group("Phillippe's office", suite);
+
+                const float Hs = 2.8f, corridorW = 1.6f, roomDepth = 4.2f, half = 5.8f;
+                float xW = xE - L - w0;                    // outside face of the department's far wall
+                float cx0 = xW - corridorW;                // west edge of the corridor
+                float px0 = cx0 - w0;                      // room side of the corridor wall
+                float rx0 = px0 - roomDepth;               // inside face of the back (west) wall
+                float zS = zc - half, zN = zc + half;
+                float zDavid = zc - 4.1f, zNan = zc, zPhil = zc + 4.1f;
+                float ho2 = OpeningW * 0.5f;
+                float roomMidX = (rx0 + px0) * 0.5f;
+
+                GameObject WB(Transform p, string nm, float x0, float x1, float y0, float y1, float z0, float z1, Material m, Vector2 tile)
+                    => OfficeSceneBuilder.Box(nm, p, new Vector3(x0, y0, z0), new Vector3(x1, y1, z1), m, tile, 3f);
+
+                // Floor, ceiling and the outside walls.
+                WB(sShell, "Floor", rx0 - w0, xW, -0.1f, 0f, zS - w0, zN + w0, passFloor, floorTile);
+                WB(sShell, "Ceiling", rx0 - w0, xW, Hs, Hs + 0.1f, zS - w0, zN + w0, ceilMat, new Vector2(1.5f, 1.5f));
+                WB(sShell, "Wall_Back", rx0 - w0, rx0, 0f, Hs, zS - w0, zN + w0, passMat, wallTile);
+                WB(sShell, "Wall_South", rx0, xW, 0f, Hs, zS - w0, zS, passMat, wallTile);
+                WB(sShell, "Wall_North", rx0, xW, 0f, Hs, zN, zN + w0, passMat, wallTile);
+
+                // The corridor wall, with a door into each room.
+                float z = zS;
+                foreach (float dz in new[] { zDavid, zNan, zPhil })
+                {
+                    WB(sShell, "Wall_Corridor", px0, cx0, 0f, Hs, z, dz - ho2, passMat, wallTile);
+                    WB(sShell, "Wall_Corridor_Top", px0, cx0, OpeningH, Hs, dz - ho2, dz + ho2, passMat, wallTile);
+                    z = dz + ho2;
+                }
+                WB(sShell, "Wall_Corridor", px0, cx0, 0f, Hs, z, zN, passMat, wallTile);
+
+                // Walls between the rooms.
+                WB(sShell, "Wall_David_Nan", rx0, px0, 0f, Hs, zc - 2.4f, zc - 2.2f, passMat, wallTile);
+                WB(sShell, "Wall_Nan_Phillippe", rx0, px0, 0f, Hs, zc + 2.2f, zc + 2.4f, passMat, wallTile);
+
+                // Room doors (open with E) and name plates on the corridor side.
+                foreach (var (dz, who) in new[] { (zDavid, "DAVID"), (zNan, "NAN"), (zPhil, "PHILLIPPE") })
+                {
+                    var d = ExitStyleDoor(sDoors, who + " door", px0, cx0, dz, Vector3.right, InnerDoorMat);
+                    if (d.hinge != null) d.hinge.gameObject.AddComponent<ExitDoor>().width = OpeningW + 0.034f;
+                    NamePlate(sDoors, who, new Vector3(cx0, 1.55f, dz + ho2 + 0.45f), Vector3.right, 0.6f);
+                }
+                NamePlate(doors, "PRIVATE OFFICES", new Vector3(xE - L, 2.45f, zc), Vector3.right, 1.3f);
+
+                // Lights: two in the corridor (one flickers) and one per room.
+                void Lamp(Transform p, float x, float lz, bool flicker)
+                {
+                    var panel = Prim(PrimitiveType.Cube, "LightPanel", p, new Vector3(x, Hs - 0.02f, lz), new Vector3(0.8f, 0.04f, 0.8f), lightOnMat);
+                    panel.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                    var l = OfficeSceneBuilder.AddLight("CeilingLight", p, new Vector3(x, Hs - 0.35f, lz), LightType.Point, tubeColor, 0.9f, 4.5f, false);
+                    if (!flicker) return;
+                    var f = l.gameObject.AddComponent<FlickerLight>();
+                    f.tube = panel.GetComponent<Renderer>();
+                    f.tubeEmission = tubeColor * 1.1f;
+                    f.calmTime = new Vector2(3f, 8f);
+                }
+                Lamp(sLights, cx0 + corridorW * 0.5f, zc - 3.2f, false);
+                Lamp(sLights, cx0 + corridorW * 0.5f, zc + 3.2f, true);
+                Lamp(sLights, roomMidX, zDavid, false);
+                Lamp(sLights, roomMidX, zNan, false);
+                Lamp(sLights, roomMidX, zPhil, false);
+
+                // The keypad, on the department side of the far wall, to the right of the door.
+                var keypadMat = OfficeSceneBuilder.Mat("Keypad_Body", null, new Color(0.2f, 0.21f, 0.23f), 0.45f);
+                var keyMat = OfficeSceneBuilder.Mat("Keypad_Key", null, new Color(0.78f, 0.78f, 0.74f), 0.3f);
+                var statusMat = OfficeSceneBuilder.Mat("Keypad_Light", null, new Color(0.4f, 0.05f, 0.05f), 0.6f);
+                float kx = xE - L, kz = zc + ho2 + 0.42f;
+                var keypadRoot = new GameObject("Keypad (code " + DoorCode + ")").transform;
+                keypadRoot.SetParent(doors, false);
+                keypadRoot.position = new Vector3(kx, 1.3f, kz);
+                OfficeSceneBuilder.Box("Keypad_Body", keypadRoot, new Vector3(kx, 1.15f, kz - 0.08f), new Vector3(kx + 0.035f, 1.45f, kz + 0.08f), keypadMat, Vector2.one, 99f);
+                for (int row = 0; row < 4; row++)
+                for (int col = 0; col < 3; col++)
+                    Prim(PrimitiveType.Cube, "Key", keypadRoot, new Vector3(kx + 0.04f, 1.35f - row * 0.045f, kz - 0.04f + col * 0.04f), new Vector3(0.012f, 0.032f, 0.032f), keyMat);
+                var status = Prim(PrimitiveType.Cube, "StatusLight", keypadRoot, new Vector3(kx + 0.04f, 1.415f, kz), new Vector3(0.01f, 0.016f, 0.1f), statusMat);
+                var keypad = keypadRoot.gameObject.AddComponent<Keypad>();
+                keypad.code = DoorCode;
+                keypad.door = exitDoor;
+                keypad.statusLight = status.GetComponent<Renderer>();
+
+                // David's office (south): desk by the back wall, bookshelf, cabinet, plant.
+                Office(david, zDavid, zc - 2.4f, zS, -1f);
+                // Phillippe's office (north): the same, plus the lever.
+                Office(phil, zPhil, zc + 2.4f, zN, 1f);
+
+                // Nan's room (middle): a table with chairs round it, and a whiteboard.
+                var table = Vnb("Furniture/table", nan, new Vector3(roomMidX, 0f, zNan), Yaw(Vector3.forward));
+                if (table != null)
+                {
+                    var tb = OfficeSceneBuilder.WorldBounds(table);
+                    float top = TopSurfaceY(table);
+                    bool longX = tb.size.x >= tb.size.z;
+                    Vector3 along = longX ? Vector3.right : Vector3.forward, across = longX ? Vector3.forward : Vector3.right;
+                    float alongHalf = (longX ? tb.size.x : tb.size.z) * 0.5f, acrossHalf = (longX ? tb.size.z : tb.size.x) * 0.5f;
+                    foreach (float s in new[] { -1f, 1f })
+                    foreach (float a in new[] { -0.45f, 0.45f })
+                    {
+                        var at = tb.center + along * (alongHalf * a * 1.2f) + across * s * (acrossHalf + 0.35f);
+                        Vnb("Furniture/simple_chair_1", nan, new Vector3(at.x, 0f, at.z), Yaw(-across * s) + R(-12f, 12f));
+                    }
+                    foreach (float s in new[] { -1f, 1f })
+                    {
+                        var at = tb.center + along * s * (alongHalf + 0.35f);
+                        Vnb("Furniture/simple_chair_1", nan, new Vector3(at.x, 0f, at.z), Yaw(-along * s) + R(-12f, 12f));
+                    }
+                    Vnb("Office/notepad", nan, new Vector3(tb.center.x + 0.2f, top, tb.center.z - 0.15f), R(0f, 360f), false);
+                    Vnb("Food/cup_empty", nan, new Vector3(tb.center.x - 0.3f, top, tb.center.z + 0.2f), R(0f, 360f), false);
+                    Vnb("Office/pile_of_paper_small", nan, new Vector3(tb.center.x - 0.05f, top, tb.center.z - 0.25f), R(0f, 360f), false);
+                }
+                var board = Vnb("Furniture/whiteboard_wall", nan, new Vector3(rx0 + 0.04f, 1.05f, zNan), Yaw(Vector3.right), false);
+                SnapX(board, rx0, 1f);
+                Plant(new Vector3(rx0 + 0.45f, 0f, zc - 1.75f));
+                Plant(new Vector3(rx0 + 0.45f, 0f, zc + 1.75f));
+                var nanClock = Vnb("Office/clock", nan, new Vector3(px0 - 0.03f, 2.35f, zc + 1.4f), Yaw(Vector3.left), false);
+                SnapX(nanClock, px0, -1f);
+
+                // The lever, on the back wall of Phillippe's office. Pulling it unlocks the conference room door.
+                var plateMat = OfficeSceneBuilder.Mat("Lever_Plate", null, new Color(0.35f, 0.36f, 0.38f), 0.5f);
+                var handleMat = OfficeSceneBuilder.Mat("Lever_Handle", null, new Color(0.15f, 0.15f, 0.16f), 0.6f);
+                var knobMat = OfficeSceneBuilder.Mat("Lever_Knob", null, new Color(0.75f, 0.1f, 0.08f), 0.5f);
+                float lz = zPhil - 1.0f;
+                var leverRoot = new GameObject("Lever (unlocks the conference room)").transform;
+                leverRoot.SetParent(phil, false);
+                leverRoot.position = new Vector3(rx0, 1.25f, lz);
+                leverRoot.rotation = Quaternion.LookRotation(Vector3.right);
+                OfficeSceneBuilder.Box("Lever_Plate", leverRoot, new Vector3(rx0, 0.95f, lz - 0.16f), new Vector3(rx0 + 0.05f, 1.55f, lz + 0.16f), plateMat, Vector2.one, 99f);
+                var pivot = new GameObject("Handle pivot").transform;
+                pivot.SetParent(leverRoot, false);
+                pivot.localPosition = new Vector3(0f, 0f, 0.05f);
+                Prim(PrimitiveType.Cube, "Handle", pivot, pivot.position + Vector3.right * 0.14f, new Vector3(0.035f, 0.035f, 0.26f), handleMat);
+                Prim(PrimitiveType.Sphere, "Knob", pivot, pivot.position + Vector3.right * 0.28f, new Vector3(0.075f, 0.075f, 0.075f), knobMat);
+                var lever = leverRoot.gameObject.AddComponent<Lever>();
+                lever.handle = pivot;
+                pivot.localRotation = Quaternion.Euler(lever.upAngle, 0f, 0f);
+                NamePlate(phil, "CONFERENCE ROOM", new Vector3(rx0, 1.72f, lz), Vector3.right, 1.0f);
+
+                // A small office: desk against the back wall, sitter facing the door.
+                void Office(Transform p, float zMid, float zInner, float zOuter, float side)
+                {
+                    var desk = Vnb("Office/desk_3", p, new Vector3(rx0 + 1.3f, 0f, zMid + side * 0.2f), Yaw(Vector3.left));
+                    if (desk != null)
+                    {
+                        float top = TopSurfaceY(desk);
+                        var db = OfficeSceneBuilder.WorldBounds(desk);
+                        Vnb("Office/computer_old", p, new Vector3(db.center.x, top, db.center.z - side * 0.15f), Yaw(Vector3.left), false);
+                        Vnb("Furniture/lamp_small", p, new Vector3(db.center.x, top, db.center.z + side * 0.45f), Yaw(Vector3.left), false);
+                        Vnb("Office/pile_of_paper_small", p, new Vector3(db.center.x + 0.1f, top, db.center.z + side * 0.2f), R(0f, 360f), false);
+                        Vnb("Office/office_chair", p, new Vector3(db.min.x - 0.45f, 0f, db.center.z), Yaw(Vector3.right) + R(-20f, 20f));
+                    }
+                    var shelf = Vnb("Furniture/bookshelf", p, new Vector3(roomMidX + 0.6f, 0f, zOuter - side * 0.3f), Yaw(Vector3.back * side));
+                    SnapZ(shelf, zOuter, -side);
+                    var cab = Vnb("Furniture/file_cabinet_small", p, new Vector3(px0 - 0.4f, 0f, zOuter - side * 0.35f), Yaw(Vector3.left));
+                    SnapX(cab, px0, -1f);
+                    Plant(new Vector3(rx0 + 0.4f, 0f, zOuter - side * 0.45f));
+                    var pic = Vnb("Deco/small_painting", p, new Vector3(roomMidX, 1.5f, zInner + side * 0.03f), Yaw(Vector3.forward * side), false);
+                    SnapZ(pic, zInner, side);
+                    Vnb("Deco/small_trash_bin", p, new Vector3(rx0 + 2.2f, 0f, zMid - side * 0.6f), R(0f, 360f));
+                }
+            }
+
+            // A dark name plate with white letters on a wall (`facing` points out of the wall).
+            void NamePlate(Transform parent, string text, Vector3 wallPoint, Vector3 facing, float width)
+            {
+                var plateMat = OfficeSceneBuilder.Mat("NamePlate", null, new Color(0.13f, 0.12f, 0.11f), 0.55f);
+                var right = Vector3.Cross(Vector3.up, -facing);
+                var a = wallPoint - right * (width * 0.5f) + Vector3.down * 0.08f;
+                var b = wallPoint + right * (width * 0.5f) + Vector3.up * 0.08f + facing * 0.015f;
+                OfficeSceneBuilder.Box("NamePlate " + text, parent, Vector3.Min(a, b), Vector3.Max(a, b), plateMat, Vector2.one, 99f);
+                if (signFont == null) return;
+                var go = new GameObject("NamePlate text " + text);
+                go.transform.SetParent(parent, false);
+                go.transform.position = wallPoint + facing * 0.018f;
+                go.transform.rotation = Quaternion.LookRotation(-facing);
+                var tm = go.AddComponent<TextMesh>();
+                tm.text = text;
+                tm.font = signFont;
+                tm.fontSize = 64;
+                tm.characterSize = Mathf.Min(0.016f, width * 0.85f / (3.84f * text.Length));
+                tm.anchor = TextAnchor.MiddleCenter;
+                tm.alignment = TextAlignment.Center;
+                tm.color = new Color(0.92f, 0.9f, 0.84f);
+                go.GetComponent<MeshRenderer>().sharedMaterial = signMat;
             }
 
             void Plant(Vector3 at)
@@ -800,6 +1028,23 @@ namespace FindTheExit.EditorTools
                 }
                 r.sharedMaterials = ms;
             }
+        }
+
+        /// <summary>Text material for the name plates: the font's own texture, but hidden behind walls like everything else.</summary>
+        static Material SignTextMat(Font font)
+        {
+            if (font == null) return null;
+            string path = MatDir + "/NamePlateText.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find("GUI/Text Shader"));
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.mainTexture = font.material.mainTexture;
+            mat.SetFloat("unity_GUIZTestMode", (float)CompareFunction.LessEqual);
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         static Material DeadPlantMat() => OfficeSceneBuilder.Mat("Aged_DeadPlant", null, new Color(0.42f, 0.36f, 0.26f), 0.05f);

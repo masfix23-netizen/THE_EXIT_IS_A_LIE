@@ -26,6 +26,9 @@ namespace FindTheExit
 
         static bool unlocked;   // shared with the copy of this door, and kept for the rest of the game
 
+        /// <summary>The loop number the door was unlocked on (0 = not unlocked yet).</summary>
+        public static int UnlockedOnLoop { get; private set; }
+
         Quaternion closedRot;
         Vector3 closedCenter;
         float amount, rattle, promptPop, sign = 1f;
@@ -36,7 +39,11 @@ namespace FindTheExit
         static Texture2D keyIcon;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => unlocked = false;
+        static void ResetStatics()
+        {
+            unlocked = false;
+            UnlockedOnLoop = 0;
+        }
 
         void Awake()
         {
@@ -78,6 +85,7 @@ namespace FindTheExit
                 else if (Inventory.Instance != null && Inventory.Instance.Consume(requiredItem))
                 {
                     unlocked = true;
+                    UnlockedOnLoop = LevelLoop.LoopNumber;
                     target = 1;
                     Inventory.ShowMessage(unlockMessage);
                 }

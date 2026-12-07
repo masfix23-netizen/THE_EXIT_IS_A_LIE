@@ -12,6 +12,9 @@ namespace FindTheExit
     {
         [Tooltip("The loop (1 = the first time through) from which the \"From\" objects appear.")]
         public int firstLoop = 3;
+        [Tooltip("If ticked, First Loop counts from the loop the old-key door was unlocked on " +
+                 "(e.g. 2 = two loops after unlocking it). Nothing appears until it has been unlocked.")]
+        public bool afterKeyDoorUnlocked = false;
         [Tooltip("Shown before that loop (e.g. the solid wall).")]
         public GameObject[] before = new GameObject[0];
         [Tooltip("Shown from that loop on (e.g. the cut wall pieces and the door).")]
@@ -19,7 +22,15 @@ namespace FindTheExit
 
         bool isCopy;
 
-        public bool Revealed => LevelLoop.LoopNumber + (isCopy ? 1 : 0) >= firstLoop;
+        public bool Revealed
+        {
+            get
+            {
+                int loop = LevelLoop.LoopNumber + (isCopy ? 1 : 0);
+                if (!afterKeyDoorUnlocked) return loop >= firstLoop;
+                return KeyDoor.UnlockedOnLoop > 0 && loop >= KeyDoor.UnlockedOnLoop + firstLoop;
+            }
+        }
 
         void Awake()
         {
