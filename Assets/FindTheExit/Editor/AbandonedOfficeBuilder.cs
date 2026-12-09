@@ -1036,13 +1036,14 @@ namespace FindTheExit.EditorTools
             if (font == null) return null;
             string path = MatDir + "/NamePlateText.mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var shader = Shader.Find("FindTheExit/World Text");
             if (mat == null)
             {
-                mat = new Material(Shader.Find("GUI/Text Shader"));
+                mat = new Material(shader);
                 AssetDatabase.CreateAsset(mat, path);
             }
+            if (shader != null) mat.shader = shader;
             mat.mainTexture = font.material.mainTexture;
-            mat.SetFloat("unity_GUIZTestMode", (float)CompareFunction.LessEqual);
             EditorUtility.SetDirty(mat);
             return mat;
         }

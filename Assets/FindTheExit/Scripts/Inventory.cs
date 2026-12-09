@@ -5,13 +5,13 @@ using UnityEngine.Rendering.Universal;
 namespace FindTheExit
 {
     /// <summary>
-    /// Two-slot inventory, drawn bottom-left as two small rounded tiles, each showing a slowly turning 3D model
-    /// of what's in it. Look at a <see cref="Pickup"/> and press E to take it; 1 / 2 or the mouse wheel pick a
-    /// slot; G drops the item in that slot. Added to the player automatically when the game starts.
+    /// One-slot inventory (you carry one thing at a time), drawn bottom-left as a small rounded tile showing a
+    /// slowly turning 3D model of what you hold. Look at a <see cref="Pickup"/> and press E to take it; G drops it.
+    /// Added to the player automatically when the game starts.
     /// </summary>
     public class Inventory : MonoBehaviour
     {
-        public const int SlotCount = 2;
+        public const int SlotCount = 1;
         public static Inventory Instance { get; private set; }
 
         public KeyCode pickupKey = KeyCode.E;
@@ -104,11 +104,6 @@ namespace FindTheExit
             if (cam == null) cam = Camera.main;
             if (FirstPersonController.InputBlocked) return;
 
-            if (Input.GetKeyDown(KeyCode.Alpha1)) Select(0);
-            if (Input.GetKeyDown(KeyCode.Alpha2)) Select(1);
-            float wheel = Input.mouseScrollDelta.y;
-            if (Mathf.Abs(wheel) > 0.01f) Select((selected + (wheel < 0f ? 1 : SlotCount - 1)) % SlotCount);
-
             lookedAt = FindLookedAt();
             if (lookedAt != null && Input.GetKeyDown(pickupKey) && !Dialogue.IsOpen) Take(lookedAt);
             if (Input.GetKeyDown(dropKey)) Drop();
@@ -142,7 +137,7 @@ namespace FindTheExit
             {
                 if (h.collider.transform.IsChildOf(transform)) continue;   // the player itself
                 var p = h.collider.GetComponentInParent<Pickup>();
-                if (p != null) return p.IsCopy ? null : p;
+                if (p != null && p.enabled) return p.IsCopy ? null : p;   // a switched-off Pickup can't be taken yet
                 if (!h.collider.isTrigger) return null;                    // something solid in the way
             }
             return null;
@@ -154,7 +149,7 @@ namespace FindTheExit
             for (int i = 0; i < SlotCount && slot < 0; i++) if (slots[i].item == null) slot = i;
             if (slot < 0)
             {
-                ShowMessage("Your hands are full.  [" + dropKey + "] to drop something");
+                Dialogue.TriggerSay(new[] { "My hands are full.  [" + dropKey + "] to drop what I'm holding." }, "YOU", false);
                 return;
             }
 
@@ -322,11 +317,6 @@ namespace FindTheExit
                 float borderA = sel ? 0.9f : 0.22f;
                 borderA = Mathf.Max(borderA, s.flash);
                 Draw(r, Texture2D.whiteTexture, new Color(1f, 1f, 1f, borderA), sel ? 2f : 1f, radius);
-
-                smallStyle.fontSize = Mathf.RoundToInt(size * 0.15f);
-                GUI.color = new Color(1f, 1f, 1f, sel ? 0.75f : 0.35f);
-                GUI.Label(new Rect(r.x + size * 0.1f, r.y + size * 0.05f, size, size * 0.3f), (i + 1).ToString(), smallStyle);
-                GUI.color = prevColor;
             }
 
             // Name of the selected item above the tiles, with a faint drop hint.

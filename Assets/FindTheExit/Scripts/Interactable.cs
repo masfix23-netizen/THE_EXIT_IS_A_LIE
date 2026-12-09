@@ -10,6 +10,9 @@ namespace FindTheExit
         bool lookedAt = false;
         bool isCopy = false;
 
+        /// <summary>True for the twin of this object in the "next loop" copy (which is never interactive).</summary>
+        protected bool IsCopy => isCopy;
+
         protected abstract void Use();
 
         void Awake()

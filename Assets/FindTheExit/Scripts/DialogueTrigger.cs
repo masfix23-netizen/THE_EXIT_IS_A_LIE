@@ -7,9 +7,9 @@ namespace FindTheExit
     {
         public string speaker = "YOU";
         public bool entitySpeaks = false;
-        [TextArea] public string[] lines = { "Hello?" };
+        [TextArea] public string[] lines = { "Is that an exit?" };
         public bool onlyOnce = true;
-        [Tooltip("Only works from this loop on (1 = the first time through).")]
+        [Tooltip("Must have a trigger")]
         public int fromLoop = 1;
 
         bool used = false;
@@ -27,10 +27,7 @@ namespace FindTheExit
             if (GetComponentInParent<LevelLoopCopy>() != null) return;          
             if (LevelLoop.LoopNumber < fromLoop) return;
 
-            if (entitySpeaks)
-                Dialogue.EntitySay(lines);
-            else
-                Dialogue.Say(lines, speaker);
+            Dialogue.TriggerSay(lines, speaker, entitySpeaks);
             if (onlyOnce) used = true;
         }
 

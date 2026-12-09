@@ -8,6 +8,11 @@ namespace FindTheExit
         public ExitDoor door;
         public Renderer statusLight;
 
+        [Tooltip("What you think when you first walk up to (or use) the keypad.")]
+        public string hintLine = "A 4 digit code... There might be a code nearby...";
+        public float hintDistance = 2.8f;
+        bool hinted = false;
+
         public static bool Solved = false;
 
         bool open = false;
@@ -41,6 +46,11 @@ namespace FindTheExit
                 Dialogue.Say("The keypad light is green now.");
                 return;
             }
+            if (!hinted)
+            {
+                SayHint();
+                return;   // press E again to start typing
+            }
 
             open = true;
             openedFrame = Time.frameCount;
@@ -48,6 +58,12 @@ namespace FindTheExit
             FirstPersonController.InputBlocked = true;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+        }
+
+        void SayHint()
+        {
+            hinted = true;
+            Dialogue.TriggerSay(new[] { hintLine }, "YOU", false);
         }
 
         void Close()
@@ -66,6 +82,12 @@ namespace FindTheExit
                 statusLight.material.color = Solved ? Color.green : (wrongTimer > 0f ? Color.red : new Color(0.4f, 0.05f, 0.05f));
 
             if (wrongTimer > 0f) wrongTimer -= Time.deltaTime;
+
+            // Walking up to the keypad for the first time.
+            Camera cam = Camera.main;
+            if (!hinted && !Solved && !IsCopy && cam != null && !Dialogue.IsOpen &&
+                Vector3.Distance(cam.transform.position, transform.position) < hintDistance)
+                SayHint();
 
             if (!open) return;
 

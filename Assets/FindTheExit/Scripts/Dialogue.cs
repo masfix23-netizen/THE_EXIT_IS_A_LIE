@@ -7,6 +7,8 @@ namespace FindTheExit
     {
         public const string EntityName = "The Supervisor";
 
+        public static bool otherDialogueOn = false;
+
         public float lettersPerSecond = 40f;
         public KeyCode continueKey = KeyCode.E;
 
@@ -45,17 +47,25 @@ namespace FindTheExit
 
         public static void Say(string text, string who = "YOU")
         {
+            if (!otherDialogueOn) return;
             Show(new string[] { text }, who, false);
         }
 
         public static void Say(string[] newLines, string who = "YOU")
         {
+            if (!otherDialogueOn) return;
             Show(newLines, who, false);
         }
 
         public static void EntitySay(string[] newLines)
         {
+            if (!otherDialogueOn) return;
             Show(newLines, EntityName, true);
+        }
+
+        public static void TriggerSay(string[] newLines, string who, bool isEntity)
+        {
+            Show(newLines, isEntity ? EntityName : who, isEntity);
         }
 
         static void Show(string[] newLines, string who, bool isEntity)

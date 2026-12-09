@@ -593,7 +593,9 @@ namespace FindTheExit.EditorTools
             sb.Append(loop.exitDoor.transform.position).Append(loop.entrance.position);
             foreach (var t in loop.level.GetComponentsInChildren<Transform>(true))
             {
-                sb.Append(t.name).Append(t.gameObject.activeSelf).Append(t.localPosition).Append(t.localRotation).Append(t.localScale);
+                // Full precision, so even tiny nudges to an object make the copy rebuild.
+                sb.Append(t.name).Append(t.gameObject.activeSelf).Append(t.localPosition.ToString("F5"))
+                  .Append(t.localRotation.ToString("F5")).Append(t.localScale.ToString("F5"));
                 var mf = t.GetComponent<MeshFilter>();
                 if (mf != null && mf.sharedMesh != null) sb.Append(mf.sharedMesh.GetInstanceID());
                 var r = t.GetComponent<Renderer>();

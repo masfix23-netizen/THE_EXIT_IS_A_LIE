@@ -57,7 +57,6 @@ namespace FindTheExit
             "Mouse  -  Look around",
             "Space  -  Jump",
             "E  -  Interact / pick up",
-            "1 / 2  -  Choose a slot",
             "G  -  Drop item"
         };
 
