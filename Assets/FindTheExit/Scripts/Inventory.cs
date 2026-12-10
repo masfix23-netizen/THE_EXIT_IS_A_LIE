@@ -1,46 +1,35 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering.Universal;
 
 namespace FindTheExit
 {
     /// <summary>
-    /// One-slot inventory (you carry one thing at a time), drawn bottom-left as a small rounded tile showing a
-    /// slowly turning 3D model of what you hold. Look at a <see cref="Pickup"/> and press E to take it; G drops it.
+    /// You carry one thing at a time, held in your hand at the bottom right of the view.
+    /// Look at a <see cref="Pickup"/> and press E to take it; G puts it down in front of you.
     /// Added to the player automatically when the game starts.
     /// </summary>
     public class Inventory : MonoBehaviour
     {
-        public const int SlotCount = 1;
         public static Inventory Instance { get; private set; }
 
         public KeyCode pickupKey = KeyCode.E;
         public KeyCode dropKey = KeyCode.G;
         public float reach = 2.2f;
+        [Tooltip("Where the held item sits, relative to the camera (right, up, forward).")]
+        public Vector3 holdOffset = new Vector3(0.26f, -0.24f, 0.55f);
+        [Tooltip("How big the held item looks (its largest side, in metres).")]
+        public float holdSize = 0.2f;
 
-        class Slot
-        {
-            public Pickup item;
-            public Transform stage, pivot;
-            public Camera cam;
-            public RenderTexture rt;
-            public float spin, flash;
-        }
-
-        readonly Slot[] slots = new Slot[SlotCount];
-        int selected;
-        float selectAnim;
+        Pickup held;           // what you're carrying (switched off in the world while you hold it)
+        Transform heldView;    // a plain copy of it, in your hand
+        float raise;           // 0 → 1 as it comes up into view
         Pickup lookedAt;
         float promptPop;
         Camera cam;
-        GUIStyle labelStyle, smallStyle;
+        GUIStyle labelStyle;
         static Texture2D keyIcon;
 
         static readonly HashSet<string> taken = new HashSet<string>();
-
-        // Far above the level (beyond the player camera's far plane): where the slot models are photographed.
-        static readonly Vector3 StageOrigin = new Vector3(0f, 3000f, 0f);
-        static readonly Color TileColor = new Color(0.06f, 0.065f, 0.075f, 0.62f);
 
         /// <summary>True once a pickup has been taken from its spot (so its twin in the loop copy hides too).</summary>
         public static bool IsTaken(string id) => !string.IsNullOrEmpty(id) && taken.Contains(id);
@@ -56,11 +45,7 @@ namespace FindTheExit
             if (fpc != null && fpc.GetComponent<Inventory>() == null) fpc.gameObject.AddComponent<Inventory>();
         }
 
-        void Awake()
-        {
-            Instance = this;
-            for (int i = 0; i < SlotCount; i++) slots[i] = new Slot();
-        }
+        void Awake() => Instance = this;
 
         void Start()
         {
@@ -70,30 +55,26 @@ namespace FindTheExit
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            foreach (var s in slots) ClearPreview(s);
+            ClearView();
         }
 
         // ------------------------------------------------------------------ queries
 
-        public bool Has(string itemId) => IndexOf(itemId) >= 0;
+        public Pickup Held => held;
 
-        int IndexOf(string itemId)
-        {
-            if (slots[selected].item != null && slots[selected].item.itemId == itemId) return selected;
-            for (int i = 0; i < SlotCount; i++)
-                if (slots[i].item != null && slots[i].item.itemId == itemId) return i;
-            return -1;
-        }
+        /// <summary>Raised when the player picks something up (for the Supervisor's comments).</summary>
+        public static event System.Action<Pickup> PickedUp;
 
-        /// <summary>Uses up an item (e.g. a key in a lock). Returns false if you don't have one.</summary>
+        public bool Has(string itemId) => held != null && held.itemId == itemId;
+
+        /// <summary>Uses up the item in your hand (e.g. a key in a lock). Returns false if you aren't holding one.</summary>
         public bool Consume(string itemId)
         {
-            int i = IndexOf(itemId);
-            if (i < 0) return false;
-            var item = slots[i].item;
-            slots[i].item = null;
-            ClearPreview(slots[i]);
-            if (item != null) Destroy(item.gameObject);
+            if (!Has(itemId)) return false;
+            var item = held;
+            held = null;
+            ClearView();
+            Destroy(item.gameObject);
             return true;
         }
 
@@ -102,6 +83,7 @@ namespace FindTheExit
         void Update()
         {
             if (cam == null) cam = Camera.main;
+            AnimateHeld();
             if (FirstPersonController.InputBlocked) return;
 
             lookedAt = FindLookedAt();
@@ -109,23 +91,6 @@ namespace FindTheExit
             if (Input.GetKeyDown(dropKey)) Drop();
 
             promptPop = Mathf.MoveTowards(promptPop, lookedAt != null ? 1f : 0f, Time.deltaTime * 8f);
-            selectAnim = Mathf.MoveTowards(selectAnim, 0f, Time.deltaTime * 5f);
-
-            for (int i = 0; i < SlotCount; i++)
-            {
-                var s = slots[i];
-                s.flash = Mathf.MoveTowards(s.flash, 0f, Time.deltaTime * 2.5f);
-                if (s.pivot == null || s.item == null) continue;
-                s.spin += Time.deltaTime * (i == selected ? 40f : 14f);
-                s.pivot.localRotation = Quaternion.Euler(0f, s.spin, 0f) * Quaternion.Euler(s.item.previewEuler);
-            }
-        }
-
-        void Select(int i)
-        {
-            if (i == selected) return;
-            selected = i;
-            selectAnim = 1f;
         }
 
         Pickup FindLookedAt()
@@ -136,8 +101,9 @@ namespace FindTheExit
             foreach (var h in hits)
             {
                 if (h.collider.transform.IsChildOf(transform)) continue;   // the player itself
+                if (Interactable.IsWrapper(h.collider)) continue;          // invisible box round a desk etc.
                 var p = h.collider.GetComponentInParent<Pickup>();
-                if (p != null && p.enabled) return p.IsCopy ? null : p;   // a switched-off Pickup can't be taken yet
+                if (p != null && p.enabled) return p.IsCopy ? null : p;
                 if (!h.collider.isTrigger) return null;                    // something solid in the way
             }
             return null;
@@ -145,31 +111,24 @@ namespace FindTheExit
 
         void Take(Pickup p)
         {
-            int slot = slots[selected].item == null ? selected : -1;
-            for (int i = 0; i < SlotCount && slot < 0; i++) if (slots[i].item == null) slot = i;
-            if (slot < 0)
+            if (held != null)
             {
-                Dialogue.TriggerSay(new[] { "My hands are full.  [" + dropKey + "] to drop what I'm holding." }, "YOU", false);
+                Dialogue.TriggerSay(new[] { "My hands are full.  [" + dropKey + "] to put down what I'm holding." }, "YOU", false);
                 return;
             }
-
-            var s = slots[slot];
-            s.item = p;
-            s.flash = 1f;
-            s.spin = 0f;
-            BuildPreview(s, slot, p);
+            held = p;
             taken.Add(p.Id);
             p.gameObject.SetActive(false);
-            if (slot != selected) Select(slot);
+            BuildView(p);
+            PickedUp?.Invoke(p);
         }
 
         void Drop()
         {
-            var s = slots[selected];
-            if (s.item == null || cam == null) return;
-            var item = s.item;
-            s.item = null;
-            ClearPreview(s);
+            if (held == null || cam == null) return;
+            var item = held;
+            held = null;
+            ClearView();
 
             // Put it on whatever is in front of your feet (pulled back if a wall is closer than that).
             Vector3 flatFwd = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
@@ -200,78 +159,47 @@ namespace FindTheExit
             Physics.SyncTransforms();
         }
 
-        // ------------------------------------------------------------------ 3D previews
+        // ------------------------------------------------------------------ the item in your hand
 
-        void BuildPreview(Slot s, int index, Pickup p)
+        void BuildView(Pickup p)
         {
-            ClearPreview(s);
-            var stage = new GameObject("Inventory preview " + (index + 1)) { hideFlags = HideFlags.DontSave }.transform;
-            stage.position = StageOrigin + Vector3.right * (25f * index);
-            s.stage = stage;
+            ClearView();
+            if (cam == null) return;
 
-            // A plain visual copy of the item: no scripts, no colliders.
+            // A plain visual copy of the item: no scripts, no colliders. (The original is switched off, so the
+            // copy starts switched off too and none of its scripts wake up.)
             var copy = Instantiate(p.gameObject);
             foreach (var c in copy.GetComponentsInChildren<Component>(true))
                 if (!(c is Transform) && !(c is MeshFilter) && !(c is Renderer)) DestroyImmediate(c);
-            copy.SetActive(true);
             foreach (var r in copy.GetComponentsInChildren<Renderer>(true))
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-
             copy.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            copy.SetActive(true);
             var b = BoundsOf(copy);
-            s.pivot = new GameObject("Pivot").transform;
-            s.pivot.SetParent(stage, false);
-            copy.transform.SetParent(s.pivot, false);
+
+            heldView = new GameObject("Held item").transform;
+            heldView.SetParent(cam.transform, false);
+            heldView.localScale = Vector3.one * (holdSize / Mathf.Max(b.size.x, b.size.y, b.size.z, 0.01f));
+            heldView.localRotation = Quaternion.Euler(p.previewEuler) * Quaternion.Euler(0f, -25f, 0f);
+            copy.transform.SetParent(heldView, false);
             copy.transform.localPosition = -b.center;
-            s.pivot.localRotation = Quaternion.Euler(p.previewEuler);
-
-            float radius = Mathf.Max(b.extents.magnitude, 0.01f);
-            var camGo = new GameObject("Camera");
-            camGo.transform.SetParent(stage, false);
-            var c2 = camGo.AddComponent<Camera>();
-            c2.fieldOfView = 24f;
-            float dist = radius / Mathf.Sin(c2.fieldOfView * 0.5f * Mathf.Deg2Rad) * 1.08f / Mathf.Max(0.2f, p.previewZoom);
-            Vector3 dir = new Vector3(0f, 0.32f, -1f).normalized;
-            camGo.transform.localPosition = dir * dist;
-            camGo.transform.LookAt(stage.position);
-            c2.nearClipPlane = Mathf.Max(0.005f, dist - radius * 2f);
-            c2.farClipPlane = dist + radius * 2f;
-            c2.clearFlags = CameraClearFlags.SolidColor;
-            c2.backgroundColor = new Color(TileColor.r, TileColor.g, TileColor.b, 0f);
-            c2.allowHDR = false;
-            c2.allowMSAA = false;
-            c2.depth = -50;
-            s.rt = new RenderTexture(256, 256, 16, RenderTextureFormat.ARGB32) { antiAliasing = 4, name = "InventorySlot" + index };
-            c2.targetTexture = s.rt;
-            var data = c2.GetUniversalAdditionalCameraData();
-            data.renderShadows = false;
-            data.renderPostProcessing = false;
-            s.cam = c2;
-
-            // Soft key + fill light just for the model.
-            var key = new GameObject("Key light").AddComponent<Light>();
-            key.transform.SetParent(stage, false);
-            key.type = LightType.Point;
-            key.transform.localPosition = new Vector3(-dist * 0.6f, dist * 0.7f, -dist * 0.6f);
-            key.range = dist * 3f;
-            key.intensity = 2.2f;
-            key.color = new Color(1f, 0.96f, 0.9f);
-            var fill = new GameObject("Fill light").AddComponent<Light>();
-            fill.transform.SetParent(stage, false);
-            fill.type = LightType.Point;
-            fill.transform.localPosition = new Vector3(dist * 0.8f, 0f, dist * 0.3f);
-            fill.range = dist * 3f;
-            fill.intensity = 1.1f;
-            fill.color = new Color(0.75f, 0.85f, 1f);
+            raise = 0f;
+            AnimateHeld();
         }
 
-        static void ClearPreview(Slot s)
+        void AnimateHeld()
         {
-            if (s == null) return;
-            if (s.cam != null) s.cam.targetTexture = null;
-            if (s.stage != null) Destroy(s.stage.gameObject);
-            if (s.rt != null) { s.rt.Release(); Destroy(s.rt); }
-            s.stage = null; s.pivot = null; s.cam = null; s.rt = null;
+            if (heldView == null) return;
+            raise = Mathf.MoveTowards(raise, 1f, Time.deltaTime * 4f);
+            float e = 1f - (1f - raise) * (1f - raise);
+            float sway = Mathf.Sin(Time.time * 1.7f) * 0.004f;
+            heldView.localPosition = holdOffset + new Vector3(0f, sway - (1f - e) * 0.25f, 0f);
+        }
+
+        void ClearView()
+        {
+            if (heldView != null) Destroy(heldView.gameObject);
+            heldView = null;
         }
 
         static Bounds BoundsOf(GameObject go)
@@ -283,86 +211,29 @@ namespace FindTheExit
             return b;
         }
 
-        // ------------------------------------------------------------------ UI
+        // ------------------------------------------------------------------ pick-up prompt
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint) return;
-            var prevColor = GUI.color;
+            if (Event.current.type != EventType.Repaint || promptPop <= 0f || keyIcon == null) return;
             if (labelStyle == null)
-            {
-                labelStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold, clipping = TextClipping.Overflow };
-                smallStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperLeft, clipping = TextClipping.Overflow };
-            }
+                labelStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontStyle = FontStyle.Bold, clipping = TextClipping.Overflow };
 
-            float u = Screen.height;
-            float size = Mathf.Max(62f, u * 0.095f);
-            float margin = u * 0.032f, gap = size * 0.16f, radius = size * 0.2f;
-            float baseY = Screen.height - margin - size;
-
-            for (int i = 0; i < SlotCount; i++)
-            {
-                var s = slots[i];
-                bool sel = i == selected;
-                float grow = sel ? 1f + 0.06f * (1f - selectAnim * selectAnim) : 1f;
-                float sz = size * grow;
-                var r = new Rect(margin + i * (size + gap) - (sz - size) * 0.5f, baseY - (sz - size) * 0.5f, sz, sz);
-
-                Draw(r, Texture2D.whiteTexture, TileColor, 0f, radius);
-                if (s.rt != null)
-                {
-                    float pad = sz * 0.06f;
-                    Draw(new Rect(r.x + pad, r.y + pad, r.width - pad * 2f, r.height - pad * 2f), s.rt, Color.white, 0f, radius * 0.75f);
-                }
-                float borderA = sel ? 0.9f : 0.22f;
-                borderA = Mathf.Max(borderA, s.flash);
-                Draw(r, Texture2D.whiteTexture, new Color(1f, 1f, 1f, borderA), sel ? 2f : 1f, radius);
-            }
-
-            // Name of the selected item above the tiles, with a faint drop hint.
-            var cur = slots[selected].item;
-            if (cur != null)
-            {
-                labelStyle.fontSize = Mathf.RoundToInt(size * 0.19f);
-                var nameRect = new Rect(margin + 2f, baseY - size * 0.36f, size * 4f, size * 0.3f);
-                Shadowed(nameRect, cur.displayName, labelStyle, 0.92f);
-                smallStyle.fontSize = Mathf.RoundToInt(size * 0.14f);
-                GUI.color = new Color(1f, 1f, 1f, 0.4f);
-                GUI.Label(new Rect(margin + SlotCount * (size + gap) + size * 0.05f, baseY + size * 0.72f, size * 3f, size * 0.3f),
-                          "[" + dropKey + "] drop", smallStyle);
-                GUI.color = prevColor;
-            }
-
-            // Pick-up prompt under the crosshair.
-            if (promptPop > 0f && keyIcon != null)
-            {
-                float s = u * 0.06f * (0.8f + 0.2f * promptPop);
-                var pr = new Rect(Screen.width * 0.5f - s * 0.5f, Screen.height * 0.5f + u * 0.035f, s, s);
-                GUI.color = new Color(1f, 1f, 1f, promptPop);
-                GUI.DrawTexture(pr, keyIcon, ScaleMode.ScaleToFit, true);
-                if (lookedAt != null)
-                {
-                    labelStyle.fontSize = Mathf.RoundToInt(u * 0.022f);
-                    var old = labelStyle.alignment;
-                    labelStyle.alignment = TextAnchor.UpperCenter;
-                    Shadowed(new Rect(0f, pr.yMax + u * 0.005f, Screen.width, u * 0.04f), lookedAt.displayName, labelStyle, promptPop * 0.9f);
-                    labelStyle.alignment = old;
-                }
-                GUI.color = prevColor;
-            }
-            GUI.color = prevColor;
-        }
-
-        static void Draw(Rect r, Texture tex, Color color, float border, float radius) =>
-            GUI.DrawTexture(r, tex, ScaleMode.StretchToFill, true, 0f, color, border, radius);
-
-        static void Shadowed(Rect r, string text, GUIStyle style, float alpha)
-        {
             var prev = GUI.color;
-            GUI.color = new Color(0f, 0f, 0f, alpha * 0.65f);
-            GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), text, style);
-            GUI.color = new Color(1f, 1f, 1f, alpha);
-            GUI.Label(r, text, style);
+            float u = Screen.height;
+            float s = u * 0.06f * (0.8f + 0.2f * promptPop);
+            var pr = new Rect(Screen.width * 0.5f - s * 0.5f, Screen.height * 0.5f + u * 0.035f, s, s);
+            GUI.color = new Color(1f, 1f, 1f, promptPop);
+            GUI.DrawTexture(pr, keyIcon, ScaleMode.ScaleToFit, true);
+            if (lookedAt != null)
+            {
+                labelStyle.fontSize = Mathf.RoundToInt(u * 0.022f);
+                var r = new Rect(0f, pr.yMax + u * 0.005f, Screen.width, u * 0.04f);
+                GUI.color = new Color(0f, 0f, 0f, promptPop * 0.6f);
+                GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), lookedAt.displayName, labelStyle);
+                GUI.color = new Color(1f, 1f, 1f, promptPop * 0.9f);
+                GUI.Label(r, lookedAt.displayName, labelStyle);
+            }
             GUI.color = prev;
         }
     }

@@ -7,10 +7,17 @@ namespace FindTheExit
     {
         public const string EntityName = "The Supervisor";
 
-        public static bool otherDialogueOn = false;
+        public static bool otherDialogueOn = true;
+
+        /// <summary>While true (e.g. while you're typing on a keypad) nothing is said: lines wait and play afterwards.</summary>
+        public static bool Paused = false;
+        static readonly Queue<(string[] lines, string who, bool entity)> held = new Queue<(string[], string, bool)>();
 
         public float lettersPerSecond = 40f;
         public KeyCode continueKey = KeyCode.E;
+        [Tooltip("Once a line has finished typing out, move on by itself after this many seconds (E still skips).")]
+        public float autoContinueSeconds = 2.5f;
+        float finishedFor;   // seconds the current line has been fully shown
 
         static Dialogue instance;
 
@@ -71,6 +78,12 @@ namespace FindTheExit
         static void Show(string[] newLines, string who, bool isEntity)
         {
             if (newLines == null || newLines.Length == 0) return;
+            if (Paused)
+            {
+                held.Enqueue((newLines, who, isEntity));
+                if (instance == null) instance = new GameObject("Dialogue").AddComponent<Dialogue>();
+                return;
+            }
 
             if (instance == null)
             {
@@ -95,6 +108,7 @@ namespace FindTheExit
                 currentLine = lines.Dequeue();
                 lettersShown = 0f;
                 lettersPlayed = 0;
+                finishedFor = 0f;
                 openedFrame = Time.frameCount;
             }
             else
@@ -106,6 +120,11 @@ namespace FindTheExit
 
         void Update()
         {
+            if (!Paused && currentLine == null && held.Count > 0)
+            {
+                var next = held.Dequeue();
+                Show(next.lines, next.who, next.entity);
+            }
             if (currentLine == null) return;
 
             lettersShown += lettersPerSecond * Time.deltaTime;
@@ -129,6 +148,14 @@ namespace FindTheExit
                 {
                     NextLine();
                 }
+                return;
+            }
+
+            // Carry on by itself a couple of seconds after the line has finished.
+            if (lettersShown >= currentLine.Length)
+            {
+                finishedFor += Time.deltaTime;
+                if (finishedFor >= autoContinueSeconds) NextLine();
             }
         }
 

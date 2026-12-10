@@ -4,7 +4,7 @@ using UnityEngine;
 namespace FindTheExit
 {
     /// <summary>
-    /// After a couple of loops, the Supervisor asks you to tidy the office: pick up the trash and put it in the
+    /// On loop 3 or 4 (picked at random) trash appears in the office and the Supervisor asks you to tidy up: pick it up and put it in the
     /// main trash bin. Do it and he praises you. Ignore him and he gets annoyed (twice), then stops asking.
     /// </summary>
     public class TrashTask : MonoBehaviour
@@ -12,11 +12,12 @@ namespace FindTheExit
         public const string TrashId = "trash";
         public static TrashTask Instance { get; private set; }
 
-        [Tooltip("How many loops you must have done before he asks.")]
-        public int startAfterLoops = 2;
+        [Tooltip("The trash appears (and he asks) on a random loop between these two (loop 1 = the first time through).")]
+        public int firstLoop = 3;
+        public int lastLoop = 4;
         [Tooltip("Seconds he waits (without you binning anything) before getting annoyed.")]
         public float patience = 75f;
-        [Tooltip("The trash to pick up. It can only be picked up once he has asked.")]
+        [Tooltip("The trash to pick up. It's hidden until he asks.")]
         public Pickup[] trash;
 
         [TextArea] public string[] askLines =
@@ -45,13 +46,21 @@ namespace FindTheExit
         int binned;
         int timesAnnoyed;
         float timer;
+        int askOnLoop;
 
         void Awake() => Instance = this;
 
         void Start()
         {
-            // The trash just lies there until he asks for it.
-            foreach (var t in trash) if (t != null) t.enabled = false;
+            askOnLoop = Random.Range(firstLoop, lastLoop + 1);
+            ShowTrash(false);   // no trash until he asks
+        }
+
+        /// <summary>Shows or hides every piece of trash, including its twin in the "next loop" copy.</summary>
+        static void ShowTrash(bool show)
+        {
+            foreach (var p in FindObjectsOfType<Pickup>(true))
+                if (p.itemId == TrashId && !Inventory.IsTaken(p.Id)) p.gameObject.SetActive(show);
         }
 
         void OnEnable() => LevelLoop.Looped += OnLooped;
@@ -59,16 +68,17 @@ namespace FindTheExit
 
         void OnLooped(int loops)
         {
-            if (state == State.Waiting && loops >= startAfterLoops) StartCoroutine(Ask());
+            if (state == State.Waiting && LevelLoop.LoopNumber >= askOnLoop) StartCoroutine(Ask());
         }
 
         IEnumerator Ask()
         {
             state = State.Asked;
+            timer = float.MaxValue;   // no nagging before he has even asked
             yield return new WaitForSeconds(2f);
             yield return new WaitUntil(() => !Dialogue.IsOpen);
 
-            foreach (var t in trash) if (t != null) t.enabled = true;
+            ShowTrash(true);
             SupervisorSays(askLines);
             timer = patience;
         }
@@ -107,5 +117,23 @@ namespace FindTheExit
         }
 
         static void SupervisorSays(string[] lines) => Dialogue.TriggerSay(lines, "", true);
+
+        // ------------------------------------------------------------------ "Trash 2/6" at the top left
+
+        GUIStyle counterStyle;
+
+        void OnGUI()
+        {
+            if ((state != State.Asked && state != State.GaveUp) || Event.current.type != EventType.Repaint) return;
+            if (counterStyle == null)
+                counterStyle = new GUIStyle(GUI.skin.label) { font = Resources.Load<Font>("Fonts/MAIN FONT"), alignment = TextAnchor.MiddleLeft };
+
+            float s = Screen.height / 720f;
+            counterStyle.fontSize = Mathf.RoundToInt(20 * s);
+            var box = new Rect(20 * s, 20 * s, 150 * s, 38 * s);
+            GUI.DrawTexture(box, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, new Color(0.06f, 0.065f, 0.075f, 0.62f), 0f, 6 * s);
+            counterStyle.normal.textColor = new Color(0.92f, 0.9f, 0.84f);
+            GUI.Label(new Rect(box.x + 12 * s, box.y, box.width, box.height), "Trash  " + binned + " / " + CountTrash(), counterStyle);
+        }
     }
 }

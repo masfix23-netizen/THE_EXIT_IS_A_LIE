@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!28 &2800000
+Texture2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Trash garbage bag small 1 texture
+  m_ImageContentsHash:
+    serializedVersion: 2
+    Hash: 00000000000000000000000000000000
+  m_ForcedFallbackFormat: 4
+  m_DownscaleFallback: 0
+  m_IsAlphaChannelOptional: 0
+  serializedVersion: 2
+  m_Width: 12
+  m_Height: 9
+  m_CompleteImageSize: 432
+  m_MipsStripped: 0
+  m_TextureFormat: 4
+  m_MipCount: 1
+  m_IsReadable: 1
+  m_IsPreProcessed: 0
+  m_IgnoreMipmapLimit: 0
+  m_MipmapLimitGroupName: 
+  m_StreamingMipmaps: 0
+  m_StreamingMipmapsPriority: 0
+  m_VTOnly: 0
+  m_AlphaIsTransparency: 0
+  m_ImageCount: 1
+  m_TextureDimension: 2
+  m_TextureSettings:
+    serializedVersion: 2
+    m_FilterMode: 0
+    m_Aniso: 1
+    m_MipBias: 0
+    m_WrapU: 1
+    m_WrapV: 1
+    m_WrapW: 1
+  m_LightmapFormat: 0
+  m_ColorSpace: 1
+  m_PlatformBlob: 
+  image data: 432
+  _typelessdata: 000000000000000000000000272727ff252525ff252525ff020202ff020202ff000000ff00000000000000000000000000000000252525ff252525ff252525ff3c3c3cff3c3c3cff252525ff252525ff272727ff020202ff020202ff00000000242424ff3c3c3cff4f4f4fff3c3c3cff505050ff606060ff494949ff3b3b3bff252525ff252525ff252525ff020202ff242424ff3c3c3cff3c3c3cff5d5d5dff505050ff3c3c3cff3c3c3cff4d4d4dff3c3c3cff252525ff252525ff020202ff00000000252525ff252525ff505050ff686868ff4d4d4dff3c3c3cff252525ff020202ff020202ff020202ff0000000000000000252525ff222222ff6c6c6cff616161ff666666ff666666ff020202ff000000ff252525ff020202ff0000000000000000252525ff636363ff000000ff000000ff000000ff000000ff636363ff020202ff020202ff00000000000000000000000000000000393939ff3c3c3cff000000ff000000ff000000ff000000ff505050ff000000000000000000000000000000000000000000000000000000003c3c3cff505050ff505050ff505050ff242424ff000000000000000000000000
+  m_StreamData:
+    serializedVersion: 2
+    offset: 0
+    size: 0
+    path: 

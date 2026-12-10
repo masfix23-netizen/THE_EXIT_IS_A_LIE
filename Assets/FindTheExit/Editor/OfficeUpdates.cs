@@ -18,8 +18,8 @@ namespace FindTheExit.EditorTools
     [InitializeOnLoad]
     public static class OfficeUpdates
     {
-        const string DoneKey = "FindTheExit.OfficeUpdates.v1";
-        const string ReportPath = "Temp/OfficeUpdatesReport.txt";
+        const string DoneKey = "FindTheExit.OfficeUpdates.v5";
+        const string ReportPath = "Logs/OfficeUpdatesReport.txt";
 
         static readonly string[] NewBoxes = { "Assets/box.prefab", "Assets/box (1).prefab", "Assets/box (2).prefab" };
         static readonly HashSet<string> OldBoxNames = new HashSet<string> { "box", "cardboardBoxOpen", "Box_Large", "Box_Medium", "Box_Small", "box-small" };
@@ -29,7 +29,9 @@ namespace FindTheExit.EditorTools
             { "paper_stray", "Scrap paper" }, { "paper_stray_alt_2", "Scrap paper" },
         };
         static readonly Regex DrawerName = new Regex(@"^(Counter )?Drawer\b");
-        const int TrashCount = 3;
+        static readonly Regex DoorName = new Regex(@"^(Locker_\d+_Door|FuseBox_Door|Cupboard.*Door|Shelf.*Door)$");
+        const int TrashCount = 6;
+        const string TrashContainer = "Trash (for the Supervisor's trash task)";
 
         static OfficeUpdates()
         {
@@ -64,7 +66,10 @@ namespace FindTheExit.EditorTools
 
                 FixNamePlateMaterial(report);
                 SetUpDrawers(all, report);
+                FixDrawerDirections(all, report);
                 SetUpTrash(scene, all, report);
+                ReportCodes(all, report);
+                ReplacePaper(all, report);
                 ReplaceBoxes(all, report);
 
                 // Rebuild the loop copy from the real level exactly as it is now, then save.
@@ -113,6 +118,15 @@ namespace FindTheExit.EditorTools
             }
             report.AppendLine("Drawers made openable: " + added);
 
+            // Locker and cupboard doors swing open on their hinges.
+            int doors = 0;
+            foreach (var t in all)
+            {
+                if (!DoorName.IsMatch(t.name) || t.GetComponent<Renderer>() == null) continue;
+                if (MakeOpenable(t, false)) { t.GetComponent<Openable>().swing = true; doors++; }
+            }
+            report.AppendLine("Locker/cupboard doors made openable: " + doors);
+
             foreach (var t in all.Where(t => t.name.ToLower().Contains("cabinet_key")))
             {
                 bool hasDrawers = t.GetComponentsInChildren<Transform>(true).Any(c => c != t && DrawerName.IsMatch(c.name));
@@ -130,6 +144,15 @@ namespace FindTheExit.EditorTools
                 if (p.GetComponentInParent<LevelLoopCopy>(true) == null) NotStatic(p.transform);
         }
 
+        /// <summary>For rooms built later: their drawers and cupboard doors open too.</summary>
+        internal static void SetUpOpenables(Transform root)
+        {
+            var all = root.GetComponentsInChildren<Transform>(true).ToList();
+            var report = new StringBuilder();
+            SetUpDrawers(all, report);
+            FixDrawerDirections(all, report);
+        }
+
         static bool MakeOpenable(Transform t, bool whole)
         {
             if (t.GetComponent<Openable>() != null) return false;
@@ -139,6 +162,94 @@ namespace FindTheExit.EditorTools
             NotStatic(t);
             return true;
         }
+
+        // ------------------------------------------------------------------ which way drawers slide
+
+        /// <summary>
+        /// Drawers in toppled-over furniture stay shut. Desk and counter drawers slide out of their front: the
+        /// side of the drawer model with the handle (most of the model's detail), or failing that the side the
+        /// chair is on. File cabinets already open the right way, so they're only checked against the same rule.
+        /// </summary>
+        static void FixDrawerDirections(List<Transform> all, StringBuilder report)
+        {
+            int toppled = 0, fixedByHandle = 0, fixedByChair = 0, cabinetsAgree = 0, cabinetsChecked = 0;
+            var chairs = all.Where(t => t != null && t.name.ToLowerInvariant().Contains("chair") && t.GetComponentInChildren<Renderer>() != null).ToList();
+            foreach (var t in all)
+            {
+                var o = t != null ? t.GetComponent<Openable>() : null;
+                if (o == null || o.swing || o.wholeObject) continue;
+
+                if (Vector3.Dot(t.up, Vector3.up) < 0.9f)
+                {
+                    Undo.DestroyObjectImmediate(o);
+                    toppled++;
+                    continue;
+                }
+
+                var mf = t.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null) continue;
+                Vector3 dir = HandleSide(mf, out float confidence);
+                bool cabinet = t.parent != null && t.parent.name.ToLowerInvariant().Contains("cabinet") ||
+                               t.parent != null && t.parent.parent != null && t.parent.parent.name.ToLowerInvariant().Contains("cabinet");
+                if (cabinet)
+                {
+                    cabinetsChecked++;
+                    if (confidence > 0.02f && Vector3.Dot(dir, Flat(t.forward)) > 0.7f) cabinetsAgree++;
+                    continue;
+                }
+
+                if (confidence < 0.02f)
+                {
+                    // No clear handle: open towards the nearest chair.
+                    var c = chairs.OrderBy(ch => (ch.position - t.position).sqrMagnitude).FirstOrDefault();
+                    if (c == null || Vector3.Distance(c.position, t.position) > 2.5f) continue;
+                    Vector3 toChair = Flat(c.position - t.position);
+                    dir = new[] { Flat(t.forward), -Flat(t.forward), Flat(t.right), -Flat(t.right) }
+                          .OrderByDescending(d => Vector3.Dot(d, toChair)).First();
+                    fixedByChair++;
+                }
+                else fixedByHandle++;
+
+                var b = mf.sharedMesh.bounds;
+                Vector3 worldSize = Vector3.Scale(b.size, Abs(t.lossyScale));
+                Vector3 localDir = t.InverseTransformDirection(dir);
+                float depth = Mathf.Abs(localDir.x) * worldSize.x + Mathf.Abs(localDir.z) * worldSize.z;
+                Undo.RecordObject(o, "Drawer direction");
+                o.openOffset = dir * Mathf.Clamp(depth * 0.65f, 0.2f, 0.45f);
+            }
+            report.AppendLine("Drawers in toppled furniture switched off: " + toppled);
+            report.AppendLine("Desk/counter drawer directions set: " + fixedByHandle + " by handle, " + fixedByChair + " towards the chair");
+            report.AppendLine("Check against file cabinets (already right): handle rule agrees on " + cabinetsAgree + " of " + cabinetsChecked);
+        }
+
+        /// <summary>The horizontal side of a drawer model where most of its detail (the handle) is, in world space.</summary>
+        static Vector3 HandleSide(MeshFilter mf, out float confidence)
+        {
+            confidence = 0f;
+            var mesh = mf.sharedMesh;
+            Vector3[] verts;
+            try { verts = mesh.vertices; } catch { return Vector3.zero; }
+            if (verts == null || verts.Length == 0) return Vector3.zero;
+            Vector3 mean = Vector3.zero;
+            foreach (var v in verts) mean += v;
+            mean /= verts.Length;
+            Vector3 off = mean - mesh.bounds.center, ext = mesh.bounds.extents;
+
+            // Look along the model's own axes that lie flat in the world, pick the most lopsided.
+            Vector3 best = Vector3.zero;
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 axis = i == 0 ? Vector3.right : i == 1 ? Vector3.up : Vector3.forward;
+                Vector3 world = mf.transform.TransformDirection(axis);
+                if (Mathf.Abs(Vector3.Dot(world.normalized, Vector3.up)) > 0.5f || ext[i] < 0.0001f) continue;
+                float lop = off[i] / ext[i];
+                if (Mathf.Abs(lop) > confidence) { confidence = Mathf.Abs(lop); best = Flat(world) * Mathf.Sign(lop); }
+            }
+            return best;
+        }
+
+        static Vector3 Flat(Vector3 v) { v.y = 0f; return v.normalized; }
+        static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
 
         // ------------------------------------------------------------------ trash
 
@@ -151,43 +262,44 @@ namespace FindTheExit.EditorTools
             report.AppendLine("Trash bin: " + Path(bin));
 
             var task = Object.FindObjectsOfType<TrashTask>(true).FirstOrDefault(x => x.gameObject.scene == scene);
-            if (task != null) { report.AppendLine("Trash task already set up"); return; }
-
-            var go = new GameObject("Supervisor - trash task");
-            Undo.RegisterCreatedObjectUndo(go, "Trash task");
-            task = go.AddComponent<TrashTask>();
-
-            Vector3 binPos = bin.position;
-            var picks = all
-                .Where(t => TrashNames.ContainsKey(t.name) && t.GetComponentInParent<Pickup>() == null)
-                .Where(t => { var b = WorldBounds(t); return b.size.magnitude < 0.6f && b.center.y < 1.4f; })
-                .OrderBy(t => (t.position - binPos).sqrMagnitude)
-                .Take(TrashCount)
-                .ToList();
-
-            var pickups = new List<Pickup>();
-            for (int i = 0; i < picks.Count; i++)
+            if (task == null)
             {
-                var t = picks[i];
-                NotStatic(t);
-                var p = Undo.AddComponent<Pickup>(t.gameObject);
-                p.itemId = TrashTask.TrashId;
-                p.displayName = TrashNames[t.name];
-                p.uniqueId = "trash " + (i + 1) + " " + t.name;
-                if (t.GetComponentInChildren<Collider>(true) == null)
-                {
-                    var r = t.GetComponentInChildren<Renderer>();
-                    var col = Undo.AddComponent<BoxCollider>(r != null ? r.gameObject : t.gameObject);
-                    col.isTrigger = true;
-                    // Flat paper gets a chunkier trigger so it's easy to look at.
-                    Vector3 s = col.transform.lossyScale, min = new Vector3(0.12f / Mathf.Abs(s.x), 0.12f / Mathf.Abs(s.y), 0.12f / Mathf.Abs(s.z));
-                    col.size = Vector3.Max(col.size, min);
-                }
-                pickups.Add(p);
-                report.AppendLine("   trash " + (i + 1) + ": " + Path(t) + " (" + Vector3.Distance(t.position, binPos).ToString("F1") + " m from the bin)");
+                var go = new GameObject("Supervisor - trash task");
+                Undo.RegisterCreatedObjectUndo(go, "Trash task");
+                task = go.AddComponent<TrashTask>();
             }
+
+            // Already done with the pixel trash?
+            var office = bin.parent;
+            while (office != null && office.name != "Office" && office.parent != null && office.parent.GetComponent<LevelLoop>() == null && !office.parent.name.StartsWith("Level"))
+                office = office.parent;
+            if (office == null) office = bin.root;
+            // Trash already placed (and maybe moved by hand)? Keep it. Delete the container's children to re-place it.
+            var container = office.Find(TrashContainer);
+            if (container != null && container.childCount > 0) { report.AppendLine("Pixel trash kept where it is in " + Path(container)); return; }
+
+            // Before: office cups and papers doubled as trash. Make them plain decoration again.
+            if (task.trash != null)
+                foreach (var old in task.trash)
+                {
+                    if (old == null || PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(old.gameObject).StartsWith("Assets/trash assets")) continue;
+                    foreach (var col in old.GetComponentsInChildren<BoxCollider>(true))
+                        if (col.isTrigger) Undo.DestroyObjectImmediate(col);
+                    report.AppendLine("   no longer trash: " + Path(old.transform));
+                    Undo.DestroyObjectImmediate(old);
+                }
+
+            if (container == null)
+            {
+                container = new GameObject(TrashContainer).transform;
+                Undo.RegisterCreatedObjectUndo(container.gameObject, "Trash");
+                container.SetParent(office, false);
+            }
+            var pickups = PixelTrash.Scatter(bin, office, container, TrashCount, report);
+            Undo.RecordObject(task, "Trash");
             task.trash = pickups.ToArray();
-            report.AppendLine("Trash task set up with " + pickups.Count + " pieces of trash");
+            EditorUtility.SetDirty(task);
+            report.AppendLine("Trash task set up with " + pickups.Count + " pieces of pixel trash in " + Path(office));
         }
 
         // ------------------------------------------------------------------ boxes
@@ -237,6 +349,49 @@ namespace FindTheExit.EditorTools
                 Undo.DestroyObjectImmediate(t.gameObject);
             }
             report.AppendLine("Boxes replaced: " + old.Count + "  (" + string.Join(", ", counts.Select(kv => kv.Key + " x" + kv.Value)) + ")");
+        }
+
+        // ------------------------------------------------------------------ paper
+
+        static void ReplacePaper(List<Transform> all, StringBuilder report)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/paper.prefab");
+            if (prefab == null) { report.AppendLine("Assets/paper.prefab not found"); return; }
+
+            var old = all.Where(t => t != null && t.name == "Paper_Stack_Model").ToList();
+            foreach (var t in old)
+            {
+                Bounds ob = WorldBounds(t);
+                bool hadCollider = t.GetComponentInChildren<Collider>(true) != null;
+                var flags = GameObjectUtility.GetStaticEditorFlags(t.gameObject);
+
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, t.parent);
+                Undo.RegisterCreatedObjectUndo(go, "Replace paper");
+                var nt = go.transform;
+                nt.SetSiblingIndex(t.GetSiblingIndex());
+                nt.rotation = Quaternion.Euler(0f, Yaw(t), 0f) * prefab.transform.rotation;
+                // Same size as the prefab you made, wherever it ends up in the hierarchy.
+                Vector3 ps = prefab.transform.localScale, pl = nt.parent != null ? nt.parent.lossyScale : Vector3.one;
+                nt.localScale = new Vector3(ps.x / pl.x, ps.y / pl.y, ps.z / pl.z);
+                // Lying where the old stack lay.
+                Bounds nb = WorldBounds(nt);
+                nt.position += new Vector3(ob.center.x - nb.center.x, ob.min.y - nb.min.y, ob.center.z - nb.center.z);
+
+                if (hadCollider && go.GetComponentInChildren<Collider>(true) == null) AddFittedBox(nt);
+                GameObjectUtility.SetStaticEditorFlags(go, flags);
+                Undo.DestroyObjectImmediate(t.gameObject);
+            }
+            report.AppendLine("Paper stacks replaced with paper.prefab: " + old.Count);
+        }
+
+        // ------------------------------------------------------------------ keypads / sticky notes (for checking)
+
+        static void ReportCodes(List<Transform> all, StringBuilder report)
+        {
+            foreach (var k in all.Where(t => t != null).Select(t => t.GetComponent<Keypad>()).Where(k => k != null))
+                report.AppendLine("Keypad: " + Path(k.transform) + "  door: " + (k.door != null ? k.door.name : "NONE") + "  random code: " + k.randomCode);
+            int notes = all.Count(t => t != null && t.name.ToLowerInvariant().Replace('_', ' ').StartsWith("sticky note") && !t.name.ToLowerInvariant().Contains("model"));
+            report.AppendLine("Sticky notes (each gets a code when the game starts): " + notes);
         }
 
         static bool IsNewBox(Transform t)

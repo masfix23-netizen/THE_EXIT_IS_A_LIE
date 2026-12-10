@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!28 &2800000
+Texture2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Trash water bottle dirty texture
+  m_ImageContentsHash:
+    serializedVersion: 2
+    Hash: 00000000000000000000000000000000
+  m_ForcedFallbackFormat: 4
+  m_DownscaleFallback: 0
+  m_IsAlphaChannelOptional: 0
+  serializedVersion: 2
+  m_Width: 6
+  m_Height: 16
+  m_CompleteImageSize: 384
+  m_MipsStripped: 0
+  m_TextureFormat: 4
+  m_MipCount: 1
+  m_IsReadable: 1
+  m_IsPreProcessed: 0
+  m_IgnoreMipmapLimit: 0
+  m_MipmapLimitGroupName: 
+  m_StreamingMipmaps: 0
+  m_StreamingMipmapsPriority: 0
+  m_VTOnly: 0
+  m_AlphaIsTransparency: 0
+  m_ImageCount: 1
+  m_TextureDimension: 2
+  m_TextureSettings:
+    serializedVersion: 2
+    m_FilterMode: 0
+    m_Aniso: 1
+    m_MipBias: 0
+    m_WrapU: 1
+    m_WrapV: 1
+    m_WrapW: 1
+  m_LightmapFormat: 0
+  m_ColorSpace: 1
+  m_PlatformBlob: 
+  image data: 384
+  _typelessdata: 000000003b2d2bff4d3734ff3d2a28ff392b25ff00000000423432ff664943ff593f3bff60423fff664641ff433230ff644642ff845a4dff91685aff8b6056ff5f423dff614b45ff41322cff60413dff563836ff593c3aff403230ff42312cff5d3f3fff825d55ff7b5149ff7f554eff604541ff5d4542ff403029ff5d403cff573c39ff553b39ff392c28ff3e312cff896551ffd0956bffc38e68ffc08e6eff82624cff8d644dff584337ff88664fff7b5b48ff775a4aff524033ff554134ff876650ffd29d6cffb38768ffb88466ff896851ff825e47ff000000007f614dff7f624cff83624bff88634cff00000000cc986effbf8868ffd39c6fffd8a574ff7d5b48ff8f6b56ffcb9a6fffd39e73ffd29469ffd39a6dff7e5c4aff866450ff705b49fffff2e7ffb68967ffb78262ff7d5f4fff735645ff00000000563d3aff865d57ff90695dff624847ff000000000000000000000000795e4aff6d5747ff000000000000000000000000000000008890dfff868cdaff0000000000000000
+  m_StreamData:
+    serializedVersion: 2
+    offset: 0
+    size: 0
+    path: 

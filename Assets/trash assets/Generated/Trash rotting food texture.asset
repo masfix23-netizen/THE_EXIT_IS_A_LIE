@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!28 &2800000
+Texture2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Trash rotting food texture
+  m_ImageContentsHash:
+    serializedVersion: 2
+    Hash: 00000000000000000000000000000000
+  m_ForcedFallbackFormat: 4
+  m_DownscaleFallback: 0
+  m_IsAlphaChannelOptional: 0
+  serializedVersion: 2
+  m_Width: 13
+  m_Height: 10
+  m_CompleteImageSize: 520
+  m_MipsStripped: 0
+  m_TextureFormat: 4
+  m_MipCount: 1
+  m_IsReadable: 1
+  m_IsPreProcessed: 0
+  m_IgnoreMipmapLimit: 0
+  m_MipmapLimitGroupName: 
+  m_StreamingMipmaps: 0
+  m_StreamingMipmapsPriority: 0
+  m_VTOnly: 0
+  m_AlphaIsTransparency: 0
+  m_ImageCount: 1
+  m_TextureDimension: 2
+  m_TextureSettings:
+    serializedVersion: 2
+    m_FilterMode: 0
+    m_Aniso: 1
+    m_MipBias: 0
+    m_WrapU: 1
+    m_WrapV: 1
+    m_WrapW: 1
+  m_LightmapFormat: 0
+  m_ColorSpace: 1
+  m_PlatformBlob: 
+  image data: 520
+  _typelessdata: 0000000000000000170e05ff20170cff1a1611ff2c2110ff272114ff000000ff0e0b03ff060504ff0f0b05ff00000000000000000000000020180aff3c290cff313131ff3a301eff3c342bff423927ff35271bff2e200aff160e02ff211910ff201309ff00000000251a0dff382d1eff554224ff483b2dff3a2e1aff090600ff3e3422ff382c1eff271807ff211f1cff23211eff262524ff160f03ff302714ff302107ff3e280cff3b2a16ff302d29ff312c24ff1c0f00ff453218ff34210dff342c25ff2b1f11ff282421ff241904ff2d1e07ff49371bff3c2300ff1b1505ff020100ff000000ff14110eff3a2a0bff493720ff35280dff362813ff392914ff1b1205ff000000003c2806ff2d1f09ff000000ff1b1103ff010100ff0a0906ff17110bff4b3511ff3f2f19ff3b2f17ff2d241bff150c01ff0000000032291eff110d05ff010101ff000000000000000000000000271d00ff14110bff3f311dff352610ff1c1406ff000000000000000000000000000000ff0000000000000000000000000000000000000000000000ff282015ff19130aff090805ff0000000000000000000000000000000000000000000000000000000000000000000000000000000019150fff17120dff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000050200ff000000000000000000000000
+  m_StreamData:
+    serializedVersion: 2
+    offset: 0
+    size: 0
+    path: 

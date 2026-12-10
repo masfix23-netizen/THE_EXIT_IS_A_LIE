@@ -14,6 +14,9 @@ namespace FindTheExit
         public Vector3 openOffset;
         [Tooltip("Tick for a cabinet without separate drawers: the whole thing slides, and what's inside pops out in front of it.")]
         public bool wholeObject;
+        [Tooltip("Tick for a door (a locker, a cupboard): it swings open on its hinge instead of sliding.")]
+        public bool swing;
+        public float swingAngle = 100f;
         public float openTime = 0.35f;
 
         class Item { public Pickup pickup; public Vector3 closed, open; }
@@ -24,6 +27,9 @@ namespace FindTheExit
         bool isOpen;
         float amount;          // 0 = shut, 1 = fully open
         Vector3 closedPos;
+        Quaternion closedRot;
+        Vector3 hinge;          // for doors: a point on the hinge line
+        float swingSign = 1f;   // which way round it opens (outwards)
         AudioSource audioSource;
         static AudioClip slideSound;
 
@@ -36,11 +42,16 @@ namespace FindTheExit
         {
             if (IsCopy) return;
             closedPos = transform.position;
+            closedRot = transform.rotation;
 
             Bounds body = BoundsOf(Furniture);
             Bounds mine = BoundsOf(transform);
-            if (openOffset == Vector3.zero) openOffset = WorkOutOffset(body, mine);
-            FindContents(body, mine);
+            if (swing) WorkOutHinge(mine);
+            else
+            {
+                if (openOffset == Vector3.zero) openOffset = WorkOutOffset(body, mine);
+                FindContents(body, mine);
+            }
 
             audioSource = gameObject.AddComponent<AudioSource>();
             audioSource.spatialBlend = 1f;
@@ -65,6 +76,12 @@ namespace FindTheExit
             amount = Mathf.MoveTowards(amount, target, Time.deltaTime / openTime);
             float e = Mathf.SmoothStep(0f, 1f, amount);
 
+            if (swing)
+            {
+                transform.SetPositionAndRotation(closedPos, closedRot);
+                transform.RotateAround(hinge, Vector3.up, swingAngle * swingSign * e);
+                return;
+            }
             transform.position = closedPos + openOffset * e;
 
             // Things inside come along (with a little hop), unless you've already taken them.
@@ -104,6 +121,43 @@ namespace FindTheExit
             float depth = 2f * Vector3.Dot(mine.extents, Abs(best));
             float distance = wholeObject ? 0.3f : Mathf.Clamp(depth * 0.65f, 0.2f, 0.45f);
             return best * distance;
+        }
+
+        /// <summary>
+        /// A door hinges on the edge away from its handle (any object called "...Handle" next to it), at its
+        /// outer face, and opens outwards: away from the thing it's the door of.
+        /// </summary>
+        void WorkOutHinge(Bounds mine)
+        {
+            bool thinX = mine.size.x < mine.size.z;
+            Vector3 outward = thinX ? Vector3.right : Vector3.forward;   // across the door
+            Vector3 across = thinX ? Vector3.forward : Vector3.right;    // along its width
+
+            // Out = away from the body ("Locker_1" for "Locker_1_Door"), else away from the parent's middle.
+            Vector3 bodyCenter = BoundsOf(Furniture).center;
+            if (transform.parent != null)
+                foreach (Transform sib in transform.parent)
+                    if (sib != transform && sib.name == name.Replace("_Door", "").Replace(" Door", "")) bodyCenter = BoundsOf(sib).center;
+            if (Vector3.Dot(mine.center - bodyCenter, outward) < 0f) outward = -outward;
+
+            // Hinge on the side away from the nearest handle.
+            float handleSide = -1f, best = 0.6f;
+            if (transform.parent != null)
+                foreach (var t in transform.parent.GetComponentsInChildren<Transform>())
+                {
+                    if (!t.name.Contains("Handle")) continue;
+                    var hb = BoundsOf(t);
+                    float dist = Vector3.Distance(hb.center, mine.ClosestPoint(hb.center));
+                    if (dist < best) { best = dist; handleSide = Mathf.Sign(Vector3.Dot(hb.center - mine.center, across)); }
+                }
+            float hingeSide = handleSide == 0f ? -1f : -handleSide;
+            hinge = mine.center + across * (hingeSide * Vector3.Dot(mine.extents, Abs(across)))
+                                + outward * Vector3.Dot(mine.extents, Abs(outward));
+
+            // Open whichever way moves the door outwards.
+            Vector3 c = mine.center - hinge;
+            Vector3 turned = Quaternion.AngleAxis(10f, Vector3.up) * c;
+            swingSign = Vector3.Dot(turned - c, outward) > 0f ? 1f : -1f;
         }
 
         /// <summary>Collects the pickups lying inside this drawer, and where each one should end up when it's open.</summary>

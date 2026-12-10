@@ -5,7 +5,11 @@ namespace FindTheExit
     public class Keypad : Interactable
     {
         public string code = "1406";
+        [Tooltip("Pick a new random 4 digit code every time the game starts (written on a random sticky note).")]
+        public bool randomCode = true;
         public ExitDoor door;
+        [Tooltip("Optional: the sticky note this keypad's code is always written on. Empty = a random sticky note.")]
+        public Transform codeNote;
         public Renderer statusLight;
 
         [Tooltip("What you think when you first walk up to (or use) the keypad.")]
@@ -13,7 +17,22 @@ namespace FindTheExit
         public float hintDistance = 2.8f;
         bool hinted = false;
 
+        /// <summary>True once any keypad has been solved.</summary>
         public static bool Solved = false;
+        /// <summary>This keypad's own code has been typed in.</summary>
+        public bool IsSolved { get; private set; }
+
+        /// <summary>Is the door's keypad solved? (Doors without a keypad of their own go by any keypad.)</summary>
+        public static bool Unlocks(ExitDoor d)
+        {
+            foreach (var k in All)
+                if (k.door == d && !k.IsCopy) return k.IsSolved;
+            return Solved;
+        }
+
+        public static readonly System.Collections.Generic.List<Keypad> All = new System.Collections.Generic.List<Keypad>();
+        void OnEnable() => All.Add(this);
+        void OnDisable() => All.Remove(this);
 
         bool open = false;
         string typed = "";
@@ -30,6 +49,7 @@ namespace FindTheExit
         static void ResetStatics()
         {
             Solved = false;
+            Dialogue.Paused = false;
         }
 
         void Start()
@@ -41,9 +61,9 @@ namespace FindTheExit
 
         protected override void Use()
         {
-            if (Solved)
+            if (IsSolved)
             {
-                Dialogue.Say("The keypad light is green now.");
+                Dialogue.TriggerSay(new[] { "The keypad light is green now." }, "YOU", false);
                 return;
             }
             if (!hinted)
@@ -53,6 +73,7 @@ namespace FindTheExit
             }
 
             open = true;
+            Dialogue.Paused = true;   // no talking while you're typing
             openedFrame = Time.frameCount;
             typed = "";
             FirstPersonController.InputBlocked = true;
@@ -69,6 +90,7 @@ namespace FindTheExit
         void Close()
         {
             open = false;
+            Dialogue.Paused = false;
             FirstPersonController.InputBlocked = false;
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
@@ -79,13 +101,13 @@ namespace FindTheExit
             base.Update();
 
             if (statusLight != null)
-                statusLight.material.color = Solved ? Color.green : (wrongTimer > 0f ? Color.red : new Color(0.4f, 0.05f, 0.05f));
+                statusLight.material.color = IsSolved ? Color.green : (wrongTimer > 0f ? Color.red : new Color(0.4f, 0.05f, 0.05f));
 
             if (wrongTimer > 0f) wrongTimer -= Time.deltaTime;
 
             // Walking up to the keypad for the first time.
             Camera cam = Camera.main;
-            if (!hinted && !Solved && !IsCopy && cam != null && !Dialogue.IsOpen &&
+            if (!hinted && !IsSolved && !IsCopy && cam != null && !Dialogue.IsOpen &&
                 Vector3.Distance(cam.transform.position, transform.position) < hintDistance)
                 SayHint();
 
@@ -119,8 +141,12 @@ namespace FindTheExit
             if (typed == code)
             {
                 Solved = true;
+                IsSolved = true;
                 Close();
-                if (door != null) door.Open();
+                Notebook.Clear();   // the noted codes have done their job
+                if (door != null && door.IsLocked)
+                    Inventory.ShowMessage("The light turns green... but the door is still locked. " + door.StillNeeds());
+                else if (door != null) door.Open();
             }
             else
             {

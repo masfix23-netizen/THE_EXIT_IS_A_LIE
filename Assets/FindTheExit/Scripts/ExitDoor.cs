@@ -29,7 +29,19 @@ namespace FindTheExit
         public bool lockedUntilCode = false;
         public string lockedMessage = "It seems to be locked.";
 
-        public bool IsLocked => (lockedUntilLever && !Lever.IsPulled) || (lockedUntilCode && !Keypad.Solved);
+        public bool IsLocked => (lockedUntilLever && !Lever.IsPulled) || (lockedUntilCode && !Keypad.Unlocks(this)) || DoorLock.AnyLocked(this);
+
+        /// <summary>The locked message, plus what's still needed if the door has locks (keys, a keycard...).</summary>
+        string LockedText() => DoorLock.HasLocks(this) ? lockedMessage + " " + StillNeeds() : lockedMessage;
+
+        /// <summary>E.g. "Still locked: the code, the gold key."</summary>
+        public string StillNeeds()
+        {
+            var need = DoorLock.Missing(this);
+            if (lockedUntilCode && !Keypad.Unlocks(this)) need.Insert(0, "the code");
+            if (lockedUntilLever && !Lever.IsPulled) need.Insert(0, "something else");
+            return need.Count == 0 ? "" : "Still locked: " + string.Join(", ", need) + ".";
+        }
 
         float amount;   // 0 = closed, 1 = fully open
         int target;     // 0 or 1
@@ -93,12 +105,14 @@ namespace FindTheExit
                     lookedAt = IsLookedAt();
                     if (lookedAt && Input.GetKeyDown(key) && !Dialogue.IsOpen)
                     {
+                        string unlocked = IsLocked ? DoorLock.TryAll(this) : null;   // try what you're holding
                         if (IsLocked)
                         {
-                            Dialogue.Say(lockedMessage);
+                            Dialogue.Say(unlocked != null ? unlocked + " " + StillNeeds() : LockedText());
                         }
                         else
                         {
+                            if (unlocked != null) Dialogue.Say(unlocked);
                             target = 1;
                             swingSign = side < 0f ? 1f : -1f;   // swing away from the player
                         }
@@ -152,7 +166,7 @@ namespace FindTheExit
         /// <summary>Swing the door open away from the player (used by the keypad).</summary>
         public void Open()
         {
-            if (target == 1) return;
+            if (target == 1 || IsLocked) return;
             float side = player != null ? Vector3.Dot(player.position - ClosedCenter, ClosedForward) : 1f;
             target = 1;
             swingSign = side < 0f ? 1f : -1f;
