@@ -15,6 +15,9 @@ namespace FindTheExit
 
         protected abstract void Use();
 
+        /// <summary>False for things the Supervisor shouldn't comment on (e.g. the phone he doesn't know about).</summary>
+        protected virtual bool SupervisorNotices => true;
+
         /// <summary>Raised whenever the player uses something with E (for the Supervisor's comments).</summary>
         public static event System.Action<Interactable> Used;
 
@@ -33,6 +36,20 @@ namespace FindTheExit
             foreach (var mf in GetComponentsInChildren<MeshFilter>())
             {
                 if (mf.sharedMesh == null) continue;
+                var mr = mf.GetComponent<Renderer>();
+                if (mr != null && mr.isPartOfStaticBatch)
+                {
+                    // Batched with other static objects: its mesh is the whole combined batch (it could be the size of
+                    // the level and trap the player), so use the renderer's own box instead.
+                    var wb = mr.bounds;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var p = transform.InverseTransformPoint(wb.center + Vector3.Scale(wb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
+                        if (!any) { b = new Bounds(p, Vector3.zero); any = true; }
+                        else b.Encapsulate(p);
+                    }
+                    continue;
+                }
                 var mb = mf.sharedMesh.bounds;
                 for (int i = 0; i < 8; i++)
                 {
@@ -43,6 +60,9 @@ namespace FindTheExit
                 }
             }
             if (!any) return;
+            // Safety net: something you press E on is never room-sized. A box that big would trap the player.
+            Vector3 world = Vector3.Scale(b.size, new Vector3(Mathf.Abs(transform.lossyScale.x), Mathf.Abs(transform.lossyScale.y), Mathf.Abs(transform.lossyScale.z)));
+            if (world.x > 3f || world.y > 3f || world.z > 3f) return;
             var box = gameObject.AddComponent<BoxCollider>();
             box.center = b.center;
             box.size = b.size;
@@ -57,7 +77,7 @@ namespace FindTheExit
             if (lookedAt && Input.GetKeyDown(KeyCode.E) && !Dialogue.IsOpen)
             {
                 Use();
-                Used?.Invoke(this);
+                if (SupervisorNotices) Used?.Invoke(this);
             }
         }
 

@@ -32,7 +32,11 @@ namespace FindTheExit
             }
 
             IsPulled = true;
-            Dialogue.Say(new string[] { "*CLUNK*", "That sounded like a door unlocking... somewhere far away." });
+            GameAudio.Switch(transform.position);
+            // The door it opens unlocks "somewhere far away" (so you barely hear it, if at all).
+            foreach (var d in FindObjectsOfType<ExitDoor>())
+                if (d.lockedUntilLever && !GameAudio.InCopy(d)) GameAudio.PlayAt(GameAudio.I != null ? GameAudio.I.doorUnlock : null, d.transform.position, 0.9f, GameAudio.Channel.SFX, 3f, 45f);
+            Dialogue.Say(new string[] { "That sounded like a door unlocking... somewhere far away." });
         }
 
         protected override void Update()

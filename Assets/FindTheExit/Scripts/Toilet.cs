@@ -99,6 +99,7 @@ namespace FindTheExit
             BuildWater(cover.transform, lid);
 
             source = gameObject.AddComponent<AudioSource>();
+            GameAudio.Route(source, GameAudio.Channel.SFX);
             source.playOnAwake = false;
             source.spatialBlend = 1f;
             source.minDistance = 1.2f;
@@ -157,7 +158,7 @@ namespace FindTheExit
                     flushTime = 0f;
                     if (flushClip == null) flushClip = MakeFlushClip();
                     source.pitch = Random.Range(0.96f, 1.04f);
-                    source.PlayOneShot(flushClip, 0.9f);
+                    source.PlayOneShot(flushClip, 0.35f);   // (was 0.9: too loud)
                 }
                 else Dialogue.Say("It's still filling back up.");
             }

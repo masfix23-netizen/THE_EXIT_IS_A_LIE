@@ -88,7 +88,11 @@ namespace FindTheExit
                 if (target == 0 && amount <= 0.001f)
                 {
                     lookedAt = IsLookedAt();
-                    if (lookedAt && Input.GetKeyDown(key) && !Dialogue.IsOpen) target = 1;
+                    if (lookedAt && Input.GetKeyDown(key) && !Dialogue.IsOpen)
+                    {
+                        target = 1;
+                        GameAudio.Door(transform, GameAudio.DoorSound.Open);
+                    }
                 }
                 else if (target == 1 && amount >= 1f)
                 {
@@ -96,7 +100,11 @@ namespace FindTheExit
                     Vector3 flat = player.position - closedCenter;
                     flat.y = 0f;
                     bool inCorridor = Vector3.Dot(flat, into) < 0f;
-                    if (inCorridor && flat.magnitude > closeDistance) target = 0;
+                    if (inCorridor && flat.magnitude > closeDistance)
+                    {
+                        target = 0;
+                        GameAudio.Door(transform, GameAudio.DoorSound.Close);
+                    }
                 }
             }
 

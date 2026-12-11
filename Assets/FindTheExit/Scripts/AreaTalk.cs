@@ -104,7 +104,7 @@ namespace FindTheExit
                     "...",
                     "So. You've made it all the way to my office.",
                     "I'll admit, I didn't think you would. Most employees just... keep working.",
-                    "Make yourself at home. Just don't touch anything."
+                    "Leave my office, do not touch anything."
                 },
                 new[]
                 {
@@ -132,8 +132,18 @@ namespace FindTheExit
             var fpc = FindObjectOfType<FirstPersonController>();
             if (fpc != null) player = fpc.transform;
 
-            Transform skip = string.IsNullOrEmpty(notUnder) ? null : transform.Find(notUnder);
-            foreach (var r in GetComponentsInChildren<Renderer>(true))   // (true): rooms that appear later are hidden at first
+            floors.AddRange(FloorBounds(transform, notUnder));
+        }
+
+        /// <summary>
+        /// The space above an area's floors (the floors under root, except those under its child called notUnder).
+        /// Also used by the game's audio to know which area you're in.
+        /// </summary>
+        public static List<Bounds> FloorBounds(Transform root, string notUnder)
+        {
+            var list = new List<Bounds>();
+            Transform skip = string.IsNullOrEmpty(notUnder) ? null : root.Find(notUnder);
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))   // (true): rooms that appear later are hidden at first
             {
                 if (!r.name.Contains("Floor") || (skip != null && r.transform.IsChildOf(skip))) continue;
                 var b = r.bounds;
@@ -147,8 +157,9 @@ namespace FindTheExit
                             new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1))));
                 }
                 b.SetMinMax(b.min - Vector3.up * 0.5f, new Vector3(b.max.x, b.max.y + 3f, b.max.z));
-                floors.Add(b);
+                list.Add(b);
             }
+            return list;
         }
 
         void OnEnable()
@@ -168,6 +179,7 @@ namespace FindTheExit
 
         void Touched(Vector3 where)
         {
+            if (PrintAndPhoneTask.OnTheCall || HelperComputer.Chatting) return;   // he doesn't know about these
             if (!entered || touchLines == null || touchIndex >= touchLines.Length) return;
             if (!Inside(where) && !Inside(player.position)) return;
             if (Time.time - lastTouchTalk < 25f) return;   // not every single time
@@ -177,7 +189,7 @@ namespace FindTheExit
 
         void Update()
         {
-            if (player == null || floors.Count == 0) return;
+            if (player == null || floors.Count == 0 || Apartment.Active || PrintAndPhoneTask.OnTheCall || HelperComputer.Chatting || EndingCutscene.Playing) return;
 
             if (!entered && Inside(player.position))
             {

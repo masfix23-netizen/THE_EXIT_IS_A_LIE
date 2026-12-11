@@ -289,6 +289,11 @@ namespace FindTheExit.EditorTools
             bossReveal.before = bossBefore.ToArray();
             bossReveal.from = bossRevealed.ToArray();
 
+            // Your keyboards and mice, and mesh colliders on the chairs and desks.
+            var touchUps = new StringBuilder();
+            PropSwap.Apply(obs, touchUps);
+            PropSwap.Apply(boss, touchUps);
+
             Undo.RegisterCreatedObjectUndo(obs.gameObject, "Build Observation Room");
             Undo.RegisterCreatedObjectUndo(boss.gameObject, "Build Supervisor's Office");
             Undo.CollapseUndoOperations(undoGroup);
@@ -543,9 +548,9 @@ namespace FindTheExit.EditorTools
             Vnb("Office/standard_office_chair_1", furniture, new Vector3(dx + 0.95f, 0f, dz), -90f);
             Vnb("Office/office_chair", furniture, new Vector3(dx - 1.25f, 0f, dz - 0.6f), 90f + R(-10f, 10f));
             Vnb("Office/office_chair", furniture, new Vector3(dx - 1.25f, 0f, dz + 0.6f), 90f + R(-10f, 10f));
-            Vnb("Office/new_monitor", decor, new Vector3(dx + 0.2f, top, dz + 0.55f), -90f, false);
-            Vnb("Office/new_keyboard", decor, new Vector3(dx - 0.1f, top, dz + 0.5f), -90f, false);
-            Vnb("Office/new_mouse", decor, new Vector3(dx - 0.1f, top, dz + 0.9f), -90f, false);
+            Vnb("Office/new_monitor", decor, new Vector3(dx - 0.25f, top, dz + 0.5f), 90f, false);
+            Vnb("Office/new_keyboard", decor, new Vector3(dx + 0.15f, top, dz + 0.5f), 90f, false);
+            Vnb("Office/new_mouse", decor, new Vector3(dx + 0.15f, top, dz + 0.9f), 90f, false);
             Vnb("Office/phone", decor, new Vector3(dx + 0.15f, top, dz - 0.85f), -70f, false);
             Vnb("Furniture/lamp_small", decor, new Vector3(dx + 0.3f, top, dz - 1.15f), -90f, false);
             Vnb("Office/pile_of_paper_small", decor, new Vector3(dx - 0.1f, top, dz - 0.35f), R(-15f, 15f), false);
@@ -790,7 +795,7 @@ namespace FindTheExit.EditorTools
 
         // ------------------------------------------------------------------ generated textures
 
-        static string MakeTexture(string name, System.Func<int, int, Color> pixel)
+        internal static string MakeTexture(string name, System.Func<int, int, Color> pixel)
         {
             const int S = 512;
             string path = OutDir + "/" + name + ".png";
@@ -818,7 +823,7 @@ namespace FindTheExit.EditorTools
         }
 
         /// <summary>Light oak boards of different lengths, with grain and dark gaps. Tiles seamlessly.</summary>
-        static System.Func<int, int, Color> WoodFloor()
+        internal static System.Func<int, int, Color> WoodFloor()
         {
             const int S = 512, PW = 64, N = S / PW;
             var r = new System.Random(77);
@@ -1084,24 +1089,49 @@ namespace FindTheExit.EditorTools
         }
 
         /// <summary>Puts an item inside a closed drawer of a cabinet (the drawer carries it out when opened).</summary>
-        static bool PlaceInDrawer(GameObject item, Transform furniture, int which = 1)
+        internal static bool PlaceInDrawer(GameObject item, Transform furniture, int which = 1)
         {
             if (item == null || furniture == null) return false;
             var drawers = furniture.GetComponentsInChildren<Openable>(true).Where(o => o.enabled && !o.wholeObject && !o.swing)
-                                   .OrderBy(o => OfficeSceneBuilder.WorldBounds(o.gameObject).center.y).ToList();
+                                   .OrderBy(o => MeshBounds(o.gameObject).center.y).ToList();
             if (drawers.Count == 0) return false;
             var d = drawers[Mathf.Clamp(which, 0, drawers.Count - 1)];
-            var mine = OfficeSceneBuilder.WorldBounds(d.gameObject);
-            var body = OfficeSceneBuilder.WorldBounds(furniture.gameObject);
+            var mine = MeshBounds(d.gameObject);
+            var body = MeshBounds(furniture.gameObject);
             Vector3 dir = d.openOffset.sqrMagnitude > 0f ? d.openOffset.normalized : (mine.center - body.center).normalized;
             dir.y = 0f;
             dir.Normalize();
             // In line with the drawer, but pushed back into the cabinet so it's hidden while it's shut.
             Vector3 spot = mine.center - dir * Vector3.Dot(mine.center - body.center, dir) * 0.8f;
-            var ib = OfficeSceneBuilder.WorldBounds(item);
+            var ib = MeshBounds(item, false);
             item.transform.position += new Vector3(spot.x - ib.center.x, mine.min.y + 0.03f - ib.min.y, spot.z - ib.center.z);
             item.transform.SetParent(furniture.parent, true);
             return true;
+        }
+
+        /// <summary>
+        /// World bounds worked out from the meshes themselves, so they're right even for hidden objects or ones
+        /// that have just been moved (a renderer's own bounds can lag behind). Pickups lying inside are left out.
+        /// </summary>
+        internal static Bounds MeshBounds(GameObject go, bool skipPickups = true)
+        {
+            bool any = false;
+            var b = new Bounds(go.transform.position, Vector3.zero);
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null) continue;
+                var pickup = mf.GetComponentInParent<Pickup>(true);
+                if (skipPickups && pickup != null && pickup.gameObject != go) continue;
+                var mb = mf.sharedMesh.bounds;
+                var m = mf.transform.localToWorldMatrix;
+                for (int i = 0; i < 8; i++)
+                {
+                    var p = m.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
+                    if (!any) { b = new Bounds(p, Vector3.zero); any = true; }
+                    else b.Encapsulate(p);
+                }
+            }
+            return b;
         }
 
         /// <summary>Your conference room key opens Lewy's office; his filing cabinet has the keycard, his desk the gold key.</summary>

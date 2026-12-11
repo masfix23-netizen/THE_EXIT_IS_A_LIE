@@ -55,6 +55,7 @@ namespace FindTheExit
 
             audioSource = gameObject.AddComponent<AudioSource>();
             audioSource.spatialBlend = 1f;
+            GameAudio.Route(audioSource, GameAudio.Channel.SFX);
             audioSource.volume = 0.5f;
             if (slideSound == null) slideSound = MakeSlideSound();
         }

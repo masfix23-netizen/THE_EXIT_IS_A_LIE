@@ -18,6 +18,7 @@ namespace FindTheExit
         [Tooltip("Once a line has finished typing out, move on by itself after this many seconds (E still skips).")]
         public float autoContinueSeconds = 2.5f;
         float finishedFor;   // seconds the current line has been fully shown
+        float holdFor;       // seconds to wait before typing starts (after the Supervisor's chime)
 
         static Dialogue instance;
 
@@ -47,6 +48,7 @@ namespace FindTheExit
         {
             audioSource = gameObject.AddComponent<AudioSource>();
             audioSource.volume = 0.5f;
+            GameAudio.Route(audioSource, GameAudio.Channel.Dialogue);
             playerVoice = MakeBlip(220f, 0.3f);
             otherVoice = MakeBlip(330f, 0.6f);
             entityVoice = MakeBlip(95f, 0.9f);
@@ -93,6 +95,11 @@ namespace FindTheExit
 
             if (newLines.Length == 1 && newLines[0] == instance.currentLine) return;
 
+            // The Supervisor's chime, once at the start of what he says (not again mid-conversation); his
+            // first line waits for it so they don't talk over each other.
+            bool heWasTalking = instance.currentLine != null && instance.entity;
+            if (isEntity && !heWasTalking) instance.holdFor = GameAudio.SupervisorChime();
+
             instance.speaker = who;
             instance.entity = isEntity;
             instance.lines.Clear();
@@ -127,6 +134,7 @@ namespace FindTheExit
             }
             if (currentLine == null) return;
 
+            if (holdFor > 0f) { holdFor -= Time.deltaTime; return; }
             lettersShown += lettersPerSecond * Time.deltaTime;
 
             int count = Mathf.Min(Mathf.FloorToInt(lettersShown), currentLine.Length);

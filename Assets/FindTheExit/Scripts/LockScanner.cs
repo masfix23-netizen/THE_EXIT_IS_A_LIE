@@ -26,6 +26,7 @@ namespace FindTheExit
                 return;
             }
             var door = lockToOpen.door;
+            GameAudio.Door(door != null ? door.transform : transform, GameAudio.DoorSound.Unlock);
             if (door != null && !door.IsLocked)
             {
                 Inventory.ShowMessage(lockToOpen.unlockMessage);

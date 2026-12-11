@@ -65,6 +65,14 @@ namespace FindTheExit
             Apply();
         }
 
+        /// <summary>Starts opening (1) or closing (0), with its sound, only when that's a change.</summary>
+        void SetTarget(int to)
+        {
+            if (to == target) return;
+            target = to;
+            GameAudio.Door(transform, to == 1 ? GameAudio.DoorSound.Open : GameAudio.DoorSound.Close);
+        }
+
         void Start()
         {
             var fpc = FindObjectOfType<FirstPersonController>();
@@ -81,12 +89,13 @@ namespace FindTheExit
             lookedAt = settled && IsLookedAt();
             if (lookedAt && Input.GetKeyDown(key) && !Dialogue.IsOpen)
             {
-                if (unlocked) target = target == 1 ? 0 : 1;
+                if (unlocked) SetTarget(target == 1 ? 0 : 1);
                 else if (Inventory.Instance != null && Inventory.Instance.Consume(requiredItem))
                 {
                     unlocked = true;
                     UnlockedOnLoop = LevelLoop.LoopNumber;
-                    target = 1;
+                    GameAudio.Door(transform, GameAudio.DoorSound.Unlock);
+                    SetTarget(1);
                     Inventory.ShowMessage(unlockMessage);
                 }
                 else
@@ -100,7 +109,7 @@ namespace FindTheExit
             {
                 Vector3 flat = player.position - closedCenter;
                 flat.y = 0f;
-                if (flat.magnitude > closeDistance) target = 0;
+                if (flat.magnitude > closeDistance) SetTarget(0);
             }
 
             float speed = target == 1 ? openSpeed : closeSpeed;

@@ -56,6 +56,7 @@ namespace FindTheExit
         {
             audioSource = gameObject.AddComponent<AudioSource>();
             audioSource.spatialBlend = 1f;
+            GameAudio.Route(audioSource, GameAudio.Channel.UI);
             beep = MakeBeep();
         }
 
@@ -107,7 +108,7 @@ namespace FindTheExit
 
             // Walking up to the keypad for the first time.
             Camera cam = Camera.main;
-            if (!hinted && !IsSolved && !IsCopy && cam != null && !Dialogue.IsOpen &&
+            if (!hinted && !IsSolved && !IsCopy && cam != null && !Dialogue.IsOpen && (door == null || !door.UnlockedByOwner) &&
                 Vector3.Distance(cam.transform.position, transform.position) < hintDistance)
                 SayHint();
 
@@ -144,6 +145,7 @@ namespace FindTheExit
                 IsSolved = true;
                 Close();
                 Notebook.Clear();   // the noted codes have done their job
+                GameAudio.Door(door != null ? door.transform : transform, GameAudio.DoorSound.Unlock);
                 if (door != null && door.IsLocked)
                     Inventory.ShowMessage("The light turns green... but the door is still locked. " + door.StillNeeds());
                 else if (door != null) door.Open();

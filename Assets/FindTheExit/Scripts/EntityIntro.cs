@@ -68,19 +68,35 @@ namespace FindTheExit
                 player.gameObject.AddComponent<EntityIntro>();
         }
 
+        static EntityIntro instance;
+        float controlsUntil = -1f;
+
+        void Awake() => instance = this;
+
+        /// <summary>Shows the controls box for a while (used at home, before the office).</summary>
+        public static void ShowControlsFor(float seconds)
+        {
+            if (instance != null) instance.controlsUntil = Time.time + seconds;
+        }
+
         void Update()
         {
+            if (Apartment.Active)   // still at home: the office (and its welcome) comes after you've slept
+            {
+                controlsAlpha = Mathf.MoveTowards(controlsAlpha, Time.time < controlsUntil ? 1f : 0f, Time.deltaTime);
+                return;
+            }
             if (!started)
             {
                 bool moving = Input.GetAxisRaw("Horizontal") != 0f || Input.GetAxisRaw("Vertical") != 0f;
-                if (moving)
+                if (moving && !Dialogue.IsOpen)   // let your own lines finish first
                 {
                     started = true;
                     StartCoroutine(PlayIntro());
                 }
             }
 
-            float target = showControls ? 1f : 0f;
+            float target = showControls || Time.time < controlsUntil ? 1f : 0f;
             controlsAlpha = Mathf.MoveTowards(controlsAlpha, target, Time.deltaTime);
         }
 

@@ -50,6 +50,12 @@ namespace FindTheExit
 
         void Awake() => Instance = this;
 
+        /// <summary>The trash job is over (done, or he gave up asking).</summary>
+        public bool IsFinished => state == State.Done || state == State.GaveUp;
+
+        /// <summary>You actually did the trash job (he didn't have to give up on you).</summary>
+        public bool DidIt => state == State.Done;
+
         void Start()
         {
             askOnLoop = Random.Range(firstLoop, lastLoop + 1);

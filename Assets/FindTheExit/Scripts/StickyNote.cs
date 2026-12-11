@@ -143,6 +143,7 @@ namespace FindTheExit
             var note = noteT.GetComponent<StickyNote>();
             if (note == null) note = noteT.gameObject.AddComponent<StickyNote>();
             note.code = code;
+            foreach (var old in noteT.GetComponentsInChildren<Note>(true)) old.enabled = false;   // its old built-in text (e.g. "1406") is wrong now
 
             var mf = noteT.GetComponentInChildren<MeshFilter>();
             if (mf == null || mf.sharedMesh == null) return;

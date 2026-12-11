@@ -32,7 +32,7 @@ namespace FindTheExit
 
         void OnGUI()
         {
-            if (codes.Count == 0 || Event.current.type != EventType.Repaint) return;
+            if (codes.Count == 0 || EndingCutscene.Playing || Event.current.type != EventType.Repaint) return;
             if (titleStyle == null)
             {
                 var font = Resources.Load<Font>("Fonts/MAIN FONT");

@@ -29,7 +29,9 @@ namespace FindTheExit
         public bool lockedUntilCode = false;
         public string lockedMessage = "It seems to be locked.";
 
-        public bool IsLocked => (lockedUntilLever && !Lever.IsPulled) || (lockedUntilCode && !Keypad.Unlocks(this)) || DoorLock.AnyLocked(this);
+        /// <summary>Opened for you by its owner (the Supervisor): no locks apply any more.</summary>
+        public bool UnlockedByOwner { get; private set; }
+        public bool IsLocked => !UnlockedByOwner && ((lockedUntilLever && !Lever.IsPulled) || (lockedUntilCode && !Keypad.Unlocks(this)) || DoorLock.AnyLocked(this));
 
         /// <summary>The locked message, plus what's still needed if the door has locks (keys, a keycard...).</summary>
         string LockedText() => DoorLock.HasLocks(this) ? lockedMessage + " " + StillNeeds() : lockedMessage;
@@ -68,7 +70,21 @@ namespace FindTheExit
             }
         }
 
-        void Awake() => Init();
+        bool isCopy;
+
+        void Awake()
+        {
+            Init();
+            isCopy = GetComponentInParent<LevelLoopCopy>() != null;
+        }
+
+        /// <summary>Starts the door opening (1) or closing (0), with its sound, only when that's a change.</summary>
+        void SetTarget(int to)
+        {
+            if (to == target) return;
+            target = to;
+            if (!isCopy) GameAudio.Door(transform, to == 1 ? GameAudio.DoorSound.Open : GameAudio.DoorSound.Close);
+        }
 
         void Init()
         {
@@ -108,12 +124,13 @@ namespace FindTheExit
                         string unlocked = IsLocked ? DoorLock.TryAll(this) : null;   // try what you're holding
                         if (IsLocked)
                         {
+                            if (unlocked != null) GameAudio.Door(transform, GameAudio.DoorSound.Unlock);   // one lock opened
                             Dialogue.Say(unlocked != null ? unlocked + " " + StillNeeds() : LockedText());
                         }
                         else
                         {
-                            if (unlocked != null) Dialogue.Say(unlocked);
-                            target = 1;
+                            if (unlocked != null) { Dialogue.Say(unlocked); GameAudio.Door(transform, GameAudio.DoorSound.Unlock); }
+                            SetTarget(1);
                             swingSign = side < 0f ? 1f : -1f;   // swing away from the player
                         }
                     }
@@ -121,7 +138,7 @@ namespace FindTheExit
                 else if (target == 1 && amount >= 1f)
                 {
                     bool passedThrough = Mathf.Sign(side) == swingSign; // now on the side the door swung towards
-                    if ((passedThrough && dist > closeBehindDistance) || dist > closeDistance) target = 0;
+                    if ((passedThrough && dist > closeBehindDistance) || dist > closeDistance) SetTarget(0);
                 }
             }
 
@@ -168,8 +185,16 @@ namespace FindTheExit
         {
             if (target == 1 || IsLocked) return;
             float side = player != null ? Vector3.Dot(player.position - ClosedCenter, ClosedForward) : 1f;
-            target = 1;
+            SetTarget(1);
             swingSign = side < 0f ? 1f : -1f;
+        }
+
+        /// <summary>The Supervisor unlocks his own door and swings it open for you.</summary>
+        public void LetIn()
+        {
+            if (!UnlockedByOwner && !isCopy) GameAudio.Door(transform, GameAudio.DoorSound.Unlock);
+            UnlockedByOwner = true;
+            Open();
         }
 
         /// <summary>Snap the door shut instantly.</summary>

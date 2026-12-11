@@ -33,6 +33,9 @@ namespace FindTheExit
         /// <summary>Set to true to freeze the player (e.g. while typing on a keypad). The mouse cursor is left alone.</summary>
         public static bool InputBlocked = false;
 
+        /// <summary>A footstep lands (walking on the ground only, in time with the head bob). Used for footstep sounds.</summary>
+        public static event System.Action Stepped;
+
         CharacterController controller;
         Vector3 velocity;          // world-space velocity (horizontal + vertical)
         float pitch;
@@ -51,6 +54,13 @@ namespace FindTheExit
         }
 
         void Start() => LockCursor(true);
+
+        /// <summary>Looks straight ahead again (used after waking up on the floor).</summary>
+        public void ResetLook()
+        {
+            pitch = 0f;
+            if (cameraPivot != null) cameraPivot.localRotation = Quaternion.identity;
+        }
 
         void OnDestroy()
         {
@@ -127,7 +137,10 @@ namespace FindTheExit
             Vector3 target = pivotRestLocalPos;
             if (grounded && speed > 0.1f)
             {
+                float before = bobTimer;
                 bobTimer += Time.deltaTime * bobFrequency;
+                // One step at each low point of the bob (every half turn).
+                if (Mathf.Floor((before + Mathf.PI * 0.5f) / Mathf.PI) != Mathf.Floor((bobTimer + Mathf.PI * 0.5f) / Mathf.PI)) Stepped?.Invoke();
                 target.y += Mathf.Sin(bobTimer) * bobAmount;
                 target.x += Mathf.Cos(bobTimer * 0.5f) * bobAmount * 0.5f;
             }
