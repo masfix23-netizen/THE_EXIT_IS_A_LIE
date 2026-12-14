@@ -23,15 +23,15 @@ namespace FindTheExit
         /// <summary>The credits: a heading, then the names under it.</summary>
         public string[] credits =
         {
-            "#Code", "Nikita",
+            "#Code", "Nikita Ivanovs",
             "#Unity", "Nikita Ivanovs",
-            "#Concept Art, Dialogues, Character Designs and Names", "Martyn Forbes",
+            "#Concept Art, Dialogues, Character Designs", "Martyn Forbes",
             "#Map Layout, Models and Research", "Lewis Tanner",
-            "#Sound Design", "Nikita", "Martyn Forbes",
+            "#Sound Design", "Nikita Ivanovs",
             "#Textures and Models", "Kenney (itch.io)",
-            "#Models", "KayKit",
-            "#Sounds and Music", "pixabay.com",
-            "#Textures and Sounds", "opengameart.org",
+            "#Low-poly Models", "KayKit (itch.io)",
+            "#Music", "pixabay.com",
+            "#Sounds Effects", "opengameart.org",
         };
 
         Transform desk, chair;
