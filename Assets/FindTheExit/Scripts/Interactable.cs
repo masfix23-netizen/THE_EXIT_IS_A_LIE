@@ -74,14 +74,15 @@ namespace FindTheExit
             if (isCopy || FirstPersonController.InputBlocked) return;
 
             lookedAt = IsLookedAt();
-            if (lookedAt && Input.GetKeyDown(KeyCode.E) && !Dialogue.IsOpen)
+            if (lookedAt && Input.GetKeyDown(GameSettings.Interact) && !Dialogue.IsOpen)
             {
                 Use();
                 if (SupervisorNotices) Used?.Invoke(this);
             }
         }
 
-        bool IsLookedAt()
+        /// <summary>Is the player aiming at this (close enough to press E)? Small things can be more forgiving.</summary>
+        protected virtual bool IsLookedAt()
         {
             var hit = LookHit(reach, QueryTriggerInteraction.Ignore);
             return hit.HasValue && hit.Value.collider.transform.IsChildOf(transform);
@@ -133,7 +134,7 @@ namespace FindTheExit
             if (keyIcon == null) keyIcon = Resources.Load<Texture2D>("UI/KeyE");
 
             float size = Screen.height * 0.06f;
-            GUI.DrawTexture(new Rect(Screen.width / 2 - size / 2, Screen.height * 0.535f, size, size), keyIcon, ScaleMode.ScaleToFit);
+            GameSettings.DrawKeyPrompt(new Rect(Screen.width / 2 - size / 2, Screen.height * 0.535f, size, size), keyIcon);
         }
     }
 }

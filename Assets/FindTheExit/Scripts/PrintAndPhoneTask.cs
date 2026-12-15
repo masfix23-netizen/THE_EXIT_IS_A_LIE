@@ -8,7 +8,8 @@ namespace FindTheExit
     ///
     /// 1. PRINTING. He wants a document printed. Find the printer, hold the printer paper and press E on the
     ///    printer to load it, then print the pages. He's pleased (trust +1).
-    /// 2. THE PHONE. Once the lever in Nick's office has been pulled, a phone rings in Mart's office and he tells you to answer it. He can't hear the call.
+    /// 2. THE PHONE. Once the lever in Nick's office has been pulled (or 10 seconds after the private offices are
+    ///    open, if you leave the lever alone), a phone rings in Mart's office and he tells you to answer it. He can't hear the call.
     ///    A stranger asks if you want to escape:
     ///      Yes -> they tell you about the Master Key in the Supervisor's office. He's unhappy you took so long (trust -1).
     ///      No  -> you hang up. He's pleased (trust +1).
@@ -35,6 +36,8 @@ namespace FindTheExit
         public int fallbackLoop = 5;
         [Tooltip("Seconds the phone rings before he tells you off for ignoring it.")]
         public float phonePatience = 90f;
+        [Tooltip("Once the private offices are open, the phone rings after this many seconds even if you haven't pulled the lever.")]
+        public float leverGrace = 10f;
 
         [TextArea] public string[] askLines =
         {
@@ -149,8 +152,14 @@ namespace FindTheExit
             yield return Quiet();
             Supervisor(printedLines);
             yield return Quiet();
-            // The phone only rings once the lever in Nick's office has been pulled (straight away if it already has).
-            yield return new WaitUntil(() => Lever.IsPulled);
+            // The phone rings once the lever in Nick's office has been pulled (straight away if it already has), or once
+            // the private offices have been open a little while and you've left the lever alone.
+            float openFor = 0f;
+            while (!Lever.IsPulled && openFor < leverGrace)
+            {
+                if (PrivateOfficesOpen()) openFor += Time.deltaTime;
+                yield return null;
+            }
             yield return new WaitForSeconds(1.5f);
             yield return Quiet();
             if (phone != null) phone.StartRinging();
@@ -232,6 +241,15 @@ namespace FindTheExit
             }
             state = State.Done;
             Debug.Log("[Find The Exit] The Supervisor's trust in you is now " + Trust + ".");
+        }
+
+        /// <summary>The private offices' keypad has been solved (the door to them is open).</summary>
+        static bool PrivateOfficesOpen()
+        {
+            foreach (var k in Keypad.All)
+                if (k != null && k.IsSolved && k.door != null && k.door.name.StartsWith("Private offices door") && !GameAudio.InCopy(k.door))
+                    return true;
+            return false;
         }
 
         static IEnumerator Quiet()

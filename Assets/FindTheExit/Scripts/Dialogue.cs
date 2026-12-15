@@ -145,7 +145,7 @@ namespace FindTheExit
                 lettersPlayed = count;
             }
 
-            if (Input.GetKeyDown(continueKey) && Time.frameCount != openedFrame)
+            if (Input.GetKeyDown(GameSettings.Interact) && !MainMenu.Showing && Time.frameCount != openedFrame)
             {
                 if (lettersShown < currentLine.Length)
                 {
@@ -253,7 +253,7 @@ namespace FindTheExit
             GUI.Label(new Rect(inside.x + pad, inside.y + 50 * s, textWidth, textHeight), currentLine.Substring(0, count), textStyle);
 
             if (count >= currentLine.Length && Time.time % 1f < 0.7f)
-                GUI.Label(new Rect(inside.x, inside.yMax - 26 * s, inside.width - pad, 20 * s), "Press " + continueKey + " to continue >>", continueStyle);
+                GUI.Label(new Rect(inside.x, inside.yMax - 26 * s, inside.width - pad, 20 * s), "Press " + GameSettings.Name(GameSettings.Interact) + " to continue >>", continueStyle);
         }
 
         void MakeStyles()

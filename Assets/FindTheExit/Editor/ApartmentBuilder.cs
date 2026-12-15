@@ -44,6 +44,7 @@ namespace FindTheExit.EditorTools
         static ApartmentBuilder()
         {
             if (Application.isBatchMode) return;
+            if (!AutoBuildSwitch.Enabled) return;
             EditorApplication.delayCall += AutoBuildOnce;
         }
 

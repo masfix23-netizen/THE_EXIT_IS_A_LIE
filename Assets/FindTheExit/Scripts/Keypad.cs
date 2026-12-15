@@ -121,7 +121,7 @@ namespace FindTheExit
             }
             if (Input.GetKeyDown(KeyCode.Backspace)) Press("C");
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) Press("OK");
-            if (Input.GetKeyDown(KeyCode.E) && Time.frameCount != openedFrame) Close();
+            if (Input.GetKeyDown(GameSettings.Interact) && Time.frameCount != openedFrame) Close();
         }
 
         void Press(string button)
@@ -194,7 +194,7 @@ namespace FindTheExit
 
             screenStyle.fontSize = Mathf.RoundToInt(14 * s);
             screenStyle.normal.textColor = Color.white;
-            GUI.Label(new Rect(box.x, box.yMax + 6 * s, width, 24 * s), "Press E to step away", screenStyle);
+            GUI.Label(new Rect(box.x, box.yMax + 6 * s, width, 24 * s), "Press " + GameSettings.Name(GameSettings.Interact) + " to step away", screenStyle);
         }
 
         void MakeStyles()

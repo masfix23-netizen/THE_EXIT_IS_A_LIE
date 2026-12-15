@@ -9,7 +9,7 @@ namespace FindTheExit
 
         protected override void Use()
         {
-            if (Apartment.Active && Apartment.Instance != null) Apartment.Instance.Sleep();
+            if (Apartment.Active && Apartment.Instance != null) Apartment.Instance.Sleep(transform);
             else Dialogue.Say(notTiredLine);
         }
     }

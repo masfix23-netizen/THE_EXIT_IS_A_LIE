@@ -51,14 +51,21 @@ namespace FindTheExit
         float controlsAlpha = 0f;
         GUIStyle titleStyle, controlStyle;
 
-        string[] controls =
+        /// <summary>The controls, with whatever keys you've set in Settings.</summary>
+        static string[] Controls()
         {
-            "W A S D  -  Move",
-            "Mouse  -  Look around",
-            "Space  -  Jump",
-            "E  -  Interact / pick up",
-            "G  -  Drop item"
-        };
+            string move = GameSettings.Name(GameSettings.Action.Forward) + " " + GameSettings.Name(GameSettings.Action.Left) + " " +
+                          GameSettings.Name(GameSettings.Action.Back) + " " + GameSettings.Name(GameSettings.Action.Right);
+            return new[]
+            {
+                move + "  -  Move",
+                "Mouse  -  Look around",
+                GameSettings.Name(GameSettings.Action.Jump) + "  -  Jump",
+                GameSettings.Name(GameSettings.Action.Interact) + "  -  Interact / pick up",
+                GameSettings.Name(GameSettings.Action.Drop) + "  -  Drop item",
+                "Esc  -  Pause / settings"
+            };
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AddToPlayer()
@@ -88,7 +95,7 @@ namespace FindTheExit
             }
             if (!started)
             {
-                bool moving = Input.GetAxisRaw("Horizontal") != 0f || Input.GetAxisRaw("Vertical") != 0f;
+                bool moving = GameSettings.Move() != Vector2.zero;
                 if (moving && !Dialogue.IsOpen)   // let your own lines finish first
                 {
                     started = true;
@@ -157,6 +164,7 @@ namespace FindTheExit
             titleStyle.normal.textColor = new Color(0.33f, 0.33f, 0.35f, controlsAlpha);
             controlStyle.normal.textColor = new Color(0.12f, 0.12f, 0.13f, controlsAlpha);
 
+            var controls = Controls();
             float lineHeight = 26 * s;
             Rect box = new Rect(30 * s, 30 * s, 290 * s, 60 * s + controls.Length * lineHeight);
 

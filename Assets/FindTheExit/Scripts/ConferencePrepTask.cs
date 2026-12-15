@@ -6,8 +6,9 @@ using UnityEngine;
 namespace FindTheExit
 {
     /// <summary>
-    /// Once you've opened the conference room (the lever in Nick's office) and the talking is over, the
-    /// Supervisor asks you to get it ready for a meeting:
+    /// Once you've opened the conference room (the lever in Nick's office) and walked into it, the Supervisor
+    /// finishes telling you you shouldn't be in there, then a few seconds later decides that since you've found it
+    /// you might as well get it ready for a meeting:
     ///  • arrange the chairs: they've been pushed about; press E on each one to tuck it back in,
     ///  • turn on the projector: press E on it,
     ///  • clean up: press E on each coffee stain and crumpled paper.
@@ -25,11 +26,14 @@ namespace FindTheExit
         [Tooltip("The coffee stains and crumpled paper (hidden until he asks).")]
         public GameObject mess;
 
-        [TextArea] public string[] askLines =
+        [Tooltip("Seconds after he's finished his \"you shouldn't be in here\" speech before he gives you the job.")]
+        public float delayAfterEntering = 4f;
+
+        [TextArea] public string[] askLinesInRoom =
         {
-            "Ah. The conference room is open again. Perfect timing.",
-            "There's a very important meeting soon, and I need that room ready.",
-            "Arrange the chairs properly, turn on the projector, and clean up that mess. It's a disgrace in there."
+            "...Actually. Since you've found it anyway, you might as well make yourself useful.",
+            "There's a very important meeting soon, and I need this room ready.",
+            "Arrange the chairs properly, turn on the projector, and clean up that mess. It's a disgrace in here."
         };
         [TextArea] public string[] doneLines =
         {
@@ -45,6 +49,8 @@ namespace FindTheExit
         GUIStyle style;
 
         public bool Active => state == State.Asked;
+        /// <summary>You're in the room and he's about to give you the job.</summary>
+        public bool Starting => starting && state == State.Waiting;
         public bool IsDone => state == State.Done;
         public bool ProjectorOn { get; private set; }
 
@@ -58,13 +64,22 @@ namespace FindTheExit
         IEnumerator Ask()
         {
             starting = true;
-            yield return new WaitForSeconds(3f);
-            // Wait until the talking is over (the lever, the phone call...).
-            yield return new WaitUntil(() => !Dialogue.IsOpen && !Choice.IsOpen && !HelperComputer.Chatting &&
-                                             (PrintAndPhoneTask.Instance == null || !PrintAndPhoneTask.Instance.Busy));
+            // Nothing happens until you've actually walked into the conference room.
+            var player = FindObjectOfType<FirstPersonController>();
+            var floors = room != null ? AreaTalk.FloorBounds(room, "") : new List<Bounds>();
+            yield return new WaitUntil(() => player == null || floors.Count == 0 || floors.Any(b => b.Contains(player.transform.position)));
+
+            // Let him finish "you've found the conference room... you shouldn't be here" first.
+            yield return null;
+            var talk = AreaTalk.For(room);
+            yield return new WaitUntil(() => talk == null || talk.EnterSpeechDone);
+            yield return Quiet();
+            yield return new WaitForSeconds(delayAfterEntering);
+            // ...and anything else that's going on (the phone call, The Interloper...).
+            yield return Quiet();
             MessUpRoom();
             state = State.Asked;
-            Dialogue.TriggerSay(askLines, "", true);
+            Dialogue.TriggerSay(askLinesInRoom, "", true);
         }
 
         void MessUpRoom()
@@ -130,6 +145,12 @@ namespace FindTheExit
             if (ChairsDone < chairs.Count || MessLeft > 0 || !ProjectorOn) return;
             state = State.Done;
             StartCoroutine(Finished());
+        }
+
+        static IEnumerator Quiet()
+        {
+            yield return new WaitUntil(() => !Dialogue.IsOpen && !Choice.IsOpen && !HelperComputer.Chatting &&
+                                             (PrintAndPhoneTask.Instance == null || !PrintAndPhoneTask.Instance.Busy));
         }
 
         IEnumerator Finished()

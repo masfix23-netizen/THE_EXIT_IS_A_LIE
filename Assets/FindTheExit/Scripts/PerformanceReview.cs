@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace FindTheExit
@@ -7,6 +8,12 @@ namespace FindTheExit
     /// The good employee's reward. If you did every job the Supervisor gave you (the trash, the printing, the
     /// phone, the conference room) and told him the truth about the call, then when his office appears he opens
     /// the door for you himself and invites you in (none of his usual "leave my office" lines).
+    ///
+    /// While you're on that path, he's there in person: sitting in his own chair behind the desk, waiting, his head
+    /// following you around the room. His office is darker than the rest. When you sit down the lights flicker and go
+    /// out, so you can't quite make him out; when the review is over they flicker back.
+    /// Fail the review and he tells you to try again on the next loop, and vanishes (he's back next loop).
+    /// Reject his offer and he vanishes for good.
     ///
     /// Sit in the chair in front of his desk for your performance review: each good answer earns his respect,
     /// each bad one makes him angrier. Do well and he offers you a permanent position:
@@ -47,6 +54,12 @@ namespace FindTheExit
         public Transform[] seats;
         [Tooltip("How close you have to be to his door for him to open it.")]
         public float welcomeDistance = 8f;
+        [Tooltip("His own chair, behind the desk (found by itself if empty).")]
+        public Transform bossChair;
+        [Tooltip("How bright his office is, all the time (1 = as built).")]
+        [Range(0.1f, 1f)] public float officeBrightness = 0.6f;
+        [Tooltip("How bright his office stays once you sit down for the review (1 = no change).")]
+        [Range(0.02f, 1f)] public float reviewBrightness = 0.08f;
 
         [Header("The ending")]
         [Tooltip("The desk and chair you work at forever, if you accept.")]
@@ -103,6 +116,16 @@ namespace FindTheExit
             "Your performance is... adequate. Adequate is not what I'm looking for.",
             "Back to work, employee."
         };
+        [TextArea] public string[] tryNextLoopLines =
+        {
+            "Come back on the next loop and we'll try this again.",
+            "I'm a patient man, employee. I have all the time in the world. So do you."
+        };
+        [TextArea] public string[] welcomeBackLines =
+        {
+            "Back again? Good. Sit.",
+            "Let's see if you've learned anything."
+        };
         [TextArea] public string[] angryLines =
         {
             "Enough.",
@@ -132,7 +155,7 @@ namespace FindTheExit
             "Fine. Then you can wander these halls until you rot. I'll be watching. I'm always watching."
         };
 
-        enum State { Waiting, Welcomed, Seated, Over }
+        enum State { Waiting, Welcomed, Seated, Retry, Over }
         State state = State.Waiting;
         float welcomedAt;
         bool nagged;
@@ -140,8 +163,38 @@ namespace FindTheExit
         CharacterController controller;
         FirstPersonController fpc;
         Vector3 pivotRest;
+        SupervisorFigure boss;
+        bool bossTried;
+        readonly Dictionary<Light, float> lightsBefore = new Dictionary<Light, float>();
+        float ambientBefore;
+        Color ambientColorBefore, skyBefore, equatorBefore, groundBefore;
+        bool dimmed;
+        readonly Dictionary<Light, Color> colorsBefore = new Dictionary<Light, Color>();
+        int attempts;
 
         void Awake() => Instance = this;
+        void OnEnable() => LevelLoop.Looped += OnLooped;
+        void OnDisable() => LevelLoop.Looped -= OnLooped;
+
+        /// <summary>You failed the review: next loop he's back in his chair, ready to try again.</summary>
+        void OnLooped(int loops)
+        {
+            if (state != State.Retry) return;
+            state = State.Waiting;
+            bossTried = false;
+            nagged = false;
+        }
+
+        /// <summary>His office is a little darker than everywhere else (the loop copy's too).</summary>
+        void DarkenOffices()
+        {
+            if (officeBrightness >= 0.999f) return;
+            foreach (var t in FindObjectsOfType<Transform>(true))
+            {
+                if (t.name != "Supervisor's Office") continue;
+                foreach (var l in t.GetComponentsInChildren<Light>(true)) l.intensity *= officeBrightness;
+            }
+        }
 
         void Start()
         {
@@ -155,6 +208,104 @@ namespace FindTheExit
             if (seats != null)
                 foreach (var s in seats)
                     if (s != null && s.GetComponent<ReviewChair>() == null) s.gameObject.AddComponent<ReviewChair>();
+            if (bossChair == null) bossChair = FindBossChair();
+            DarkenOffices();
+        }
+
+        /// <summary>His chair: the big one nearest his desk that isn't one of the visitor chairs.</summary>
+        Transform FindBossChair()
+        {
+            if (office == null || desk == null) return null;
+            Vector3 d = Middle(desk);
+            Transform best = null;
+            float bestDist = 3f;
+            foreach (var t in office.GetComponentsInChildren<Transform>(true))
+            {
+                if (!t.name.StartsWith("standard_office_chair")) continue;
+                if (seats != null && System.Array.IndexOf(seats, t) >= 0) continue;
+                Vector3 c = Middle(t);
+                c.y = d.y;
+                float dist = Vector3.Distance(c, d);
+                if (dist < bestDist) { bestDist = dist; best = t; }
+            }
+            return best;
+        }
+
+        /// <summary>He's in his chair, waiting for you, once you're on your way to being the perfect employee.</summary>
+        void SeatTheBoss()
+        {
+            bossTried = true;
+            if (bossChair == null || desk == null) return;
+            boss = SupervisorFigure.Spawn(bossChair.position, Middle(desk) - bossChair.position);
+            if (boss == null) return;
+            boss.SitIn(bossChair, Middle(desk));
+            boss.lookAt = fpc != null && fpc.cameraPivot != null ? fpc.cameraPivot : (Camera.main != null ? Camera.main.transform : null);
+        }
+
+        /// <summary>
+        /// The lights flicker and go out while you sit in front of him (on), or flicker back to normal (off).
+        /// If bossLeaves, he's gone when they come back on.
+        /// </summary>
+        IEnumerator Dim(bool on, bool bossLeaves = false)
+        {
+            if (on == dimmed)
+            {
+                if (!on && bossLeaves) SendBossAway();
+                yield break;
+            }
+            dimmed = on;
+            if (on)
+            {
+                lightsBefore.Clear();
+                colorsBefore.Clear();
+                if (office != null)
+                    foreach (var l in office.GetComponentsInChildren<Light>()) { lightsBefore[l] = l.intensity; colorsBefore[l] = l.color; }
+                ambientBefore = RenderSettings.ambientIntensity;
+                ambientColorBefore = RenderSettings.ambientLight;
+                skyBefore = RenderSettings.ambientSkyColor;
+                equatorBefore = RenderSettings.ambientEquatorColor;
+                groundBefore = RenderSettings.ambientGroundColor;
+
+                // Flicker, flicker... out.
+                float[] steps = { 0.15f, 1f, 0.05f, 0.9f, 0.3f, 1f, 0.02f, 0.6f, 0.02f };
+                float[] times = { 0.08f, 0.12f, 0.1f, 0.25f, 0.07f, 0.4f, 0.12f, 0.08f, 0.5f };
+                for (int i = 0; i < steps.Length; i++) { SetLight(steps[i]); yield return new WaitForSeconds(times[i]); }
+                for (float t = 0f; t < 1f; t += Time.deltaTime / 1.2f)
+                {
+                    SetLight(Mathf.Lerp(0.02f, reviewBrightness, t));
+                    yield return null;
+                }
+                SetLight(reviewBrightness);
+            }
+            else
+            {
+                // Dark for a moment (that's when he goes, if he's going)... then the lights stutter back on.
+                SetLight(0f);
+                yield return new WaitForSeconds(0.6f);
+                if (bossLeaves) SendBossAway();
+                foreach (var kv in colorsBefore) if (kv.Key != null) kv.Key.color = kv.Value;   // normal colour again
+                float[] steps = { 0.6f, 0.05f, 1f, 0.2f, 1f };
+                float[] times = { 0.1f, 0.15f, 0.08f, 0.1f, 0f };
+                for (int i = 0; i < steps.Length; i++) { SetLight(steps[i]); if (times[i] > 0f) yield return new WaitForSeconds(times[i]); }
+            }
+        }
+
+        void SendBossAway()
+        {
+            if (boss != null) Destroy(boss.gameObject);
+            boss = null;
+        }
+
+        void SetLight(float k)
+        {
+            foreach (var kv in lightsBefore)
+                if (kv.Key != null) kv.Key.intensity = kv.Value * k;
+            float a = Mathf.Lerp(0.2f, 1f, k);   // the rest of the world dims less
+            RenderSettings.ambientIntensity = ambientBefore * a;
+            RenderSettings.ambientLight = ambientColorBefore * a;
+            RenderSettings.ambientSkyColor = skyBefore * a;
+            RenderSettings.ambientEquatorColor = equatorBefore * a;
+            RenderSettings.ambientGroundColor = groundBefore * a;
         }
 
         /// <summary>Did you do everything he asked, and answer him honestly?</summary>
@@ -172,6 +323,7 @@ namespace FindTheExit
         void Update()
         {
             if (player == null || door == null) return;
+            if (!bossTried && (state == State.Waiting || state == State.Welcomed) && Loyal && (reveal == null || reveal.Revealed)) SeatTheBoss();
             if (state == State.Waiting)
             {
                 if (reveal != null && !reveal.Revealed) return;
@@ -197,7 +349,7 @@ namespace FindTheExit
             var talk = office != null ? office.GetComponent<AreaTalk>() : null;
             if (talk != null) { talk.enterLines = null; talk.touchLines = null; }
             door.LetIn();
-            Supervisor(welcomeLines);
+            Supervisor(attempts > 0 ? welcomeBackLines : welcomeLines);
         }
 
         /// <summary>Called by the chair in front of his desk.</summary>
@@ -222,13 +374,16 @@ namespace FindTheExit
             var pivot = fpc.cameraPivot;
             for (float t = 0f; t < 1f; t += Time.deltaTime / 0.8f)
             {
-                if (pivot != null) pivot.localPosition = Vector3.Lerp(pivotRest, pivotRest + Vector3.down * 0.5f, Mathf.SmoothStep(0f, 1f, t));
+                if (pivot != null) pivot.localPosition = Vector3.Lerp(pivotRest, pivotRest + Vector3.down * 0.32f, Mathf.SmoothStep(0f, 1f, t));
                 yield return null;
             }
             if (pivot != null) pivot.localRotation = Quaternion.Euler(8f, 0f, 0f);
+            // The lights go down. You can see his eyes. Not much else.
+            yield return Dim(true);
 
             Supervisor(startLines);
-            int respect = 0, anger = 0;
+            int respect = 0, anger = 0, reviewTrust = 0;
+            attempts++;
             foreach (var q in questions)
             {
                 yield return Quiet();
@@ -243,7 +398,7 @@ namespace FindTheExit
                 yield return Quiet();
                 if (a.score > 0) respect++;
                 if (a.score < 0) anger++;
-                if (a.score != 0) PrintAndPhoneTask.AddTrust(a.score);
+                if (a.score != 0) { PrintAndPhoneTask.AddTrust(a.score); reviewTrust += a.score; }
                 Supervisor(new[] { a.reply });
             }
             yield return Quiet();
@@ -255,8 +410,12 @@ namespace FindTheExit
             {
                 Supervisor(anger >= 2 ? angryLines : failLines);
                 yield return Quiet();
-                StandUp();
-                state = State.Over;
+                Supervisor(tryNextLoopLines);
+                yield return Quiet();
+                // This try doesn't count: next loop, you start the review again from where you were.
+                if (reviewTrust != 0) PrintAndPhoneTask.AddTrust(-reviewTrust);
+                StandUp(true);
+                state = State.Retry;
                 yield break;
             }
 
@@ -285,7 +444,7 @@ namespace FindTheExit
                 TurnRed();
                 Supervisor(hostileLines);
                 yield return Quiet();
-                StandUp();
+                StandUp(true);   // the lights go out, and when they come back he's gone
             }
         }
 
@@ -296,14 +455,15 @@ namespace FindTheExit
             foreach (var l in office.GetComponentsInChildren<Light>())
             {
                 l.color = new Color(1f, 0.15f, 0.1f);
-                l.intensity *= 1.2f;
+                l.intensity *= 2.5f;   // (the lights are down for the review: this makes them a dim red glow)
             }
         }
 
-        void StandUp()
+        void StandUp(bool bossLeaves = false)
         {
             var pivot = fpc.cameraPivot;
             if (pivot != null) { pivot.localPosition = pivotRest; pivot.localRotation = Quaternion.identity; }
+            StartCoroutine(Dim(false, bossLeaves));
             fpc.ResetLook();
             Vector3 back = -player.forward * 0.8f;   // step back from the chair
             if (controller != null) controller.enabled = true;

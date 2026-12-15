@@ -34,6 +34,7 @@ namespace FindTheExit.EditorTools
         static PropSwap()
         {
             if (Application.isBatchMode) return;
+            if (!AutoBuildSwitch.Enabled) return;
             EditorApplication.delayCall += AutoRunOnce;
         }
 

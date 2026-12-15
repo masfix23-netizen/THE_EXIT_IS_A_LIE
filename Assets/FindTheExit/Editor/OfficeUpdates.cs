@@ -36,6 +36,7 @@ namespace FindTheExit.EditorTools
         static OfficeUpdates()
         {
             if (Application.isBatchMode) return;
+            if (!AutoBuildSwitch.Enabled) return;
             EditorApplication.delayCall += AutoRunOnce;
         }
 

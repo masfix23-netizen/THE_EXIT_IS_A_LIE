@@ -87,8 +87,8 @@ namespace FindTheExit
             if (FirstPersonController.InputBlocked) return;
 
             lookedAt = FindLookedAt();
-            if (lookedAt != null && Input.GetKeyDown(pickupKey) && !Dialogue.IsOpen) Take(lookedAt);
-            if (Input.GetKeyDown(dropKey)) Drop();
+            if (lookedAt != null && Input.GetKeyDown(GameSettings.Interact) && !Dialogue.IsOpen) Take(lookedAt);
+            if (Input.GetKeyDown(GameSettings.Drop) && !FirstPersonController.InputBlocked) Drop();
 
             promptPop = Mathf.MoveTowards(promptPop, lookedAt != null ? 1f : 0f, Time.deltaTime * 8f);
         }
@@ -113,7 +113,7 @@ namespace FindTheExit
         {
             if (held != null)
             {
-                Dialogue.TriggerSay(new[] { "My hands are full.  [" + dropKey + "] to put down what I'm holding." }, "YOU", false);
+                Dialogue.TriggerSay(new[] { "My hands are full.  [" + GameSettings.Name(GameSettings.Drop) + "] to put down what I'm holding." }, "YOU", false);
                 return;
             }
             held = p;
@@ -224,7 +224,7 @@ namespace FindTheExit
             float s = u * 0.06f * (0.8f + 0.2f * promptPop);
             var pr = new Rect(Screen.width * 0.5f - s * 0.5f, Screen.height * 0.5f + u * 0.035f, s, s);
             GUI.color = new Color(1f, 1f, 1f, promptPop);
-            GUI.DrawTexture(pr, keyIcon, ScaleMode.ScaleToFit, true);
+            GameSettings.DrawKeyPrompt(pr, keyIcon);
             if (lookedAt != null)
             {
                 labelStyle.fontSize = Mathf.RoundToInt(u * 0.022f);

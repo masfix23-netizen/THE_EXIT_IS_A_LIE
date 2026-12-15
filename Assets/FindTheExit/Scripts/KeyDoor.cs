@@ -87,7 +87,7 @@ namespace FindTheExit
 
             bool settled = amount <= 0.001f || amount >= 0.999f;
             lookedAt = settled && IsLookedAt();
-            if (lookedAt && Input.GetKeyDown(key) && !Dialogue.IsOpen)
+            if (lookedAt && Input.GetKeyDown(GameSettings.Interact) && !Dialogue.IsOpen)
             {
                 if (unlocked) SetTarget(target == 1 ? 0 : 1);
                 else if (Inventory.Instance != null && Inventory.Instance.Consume(requiredItem))
@@ -142,7 +142,7 @@ namespace FindTheExit
             var r = new Rect(Screen.width * 0.5f - s * 0.5f, Screen.height * 0.5f + Screen.height * 0.035f, s, s);
             var prev = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, promptPop);
-            GUI.DrawTexture(r, keyIcon, ScaleMode.ScaleToFit, true);
+            GameSettings.DrawKeyPrompt(r, keyIcon);
             GUI.color = prev;
         }
     }

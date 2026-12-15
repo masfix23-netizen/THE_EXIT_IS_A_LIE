@@ -98,7 +98,7 @@ namespace FindTheExit
 
             // Drift back and up over the office: just you, at your desk, forever.
             Vector3 from = camPos;
-            Vector3 to = eye - toDesk * 4.5f + Vector3.up * 1.6f + Vector3.Cross(Vector3.up, toDesk) * 1.5f;
+            Vector3 to = DriftTarget(eye, toDesk);
             for (float t = 0f; t < 1f; t += Time.deltaTime / 9f)
             {
                 camPos = Vector3.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t));
@@ -130,6 +130,41 @@ namespace FindTheExit
                 yield return null;
             }
             fade = b;
+        }
+
+        /// <summary>
+        /// Where the camera drifts back to: behind you and a little up and to one side, but never through a wall or
+        /// the ceiling. It tries a few directions and takes the one with the most room, stopping short of anything solid.
+        /// </summary>
+        Vector3 DriftTarget(Vector3 eye, Vector3 toDesk)
+        {
+            const float Want = 4.5f, Margin = 0.45f, Radius = 0.25f;
+            Vector3 side = Vector3.Cross(Vector3.up, toDesk);
+            Vector3[] tries =
+            {
+                (-toDesk * 4.5f + Vector3.up * 1.6f + side * 1.5f).normalized,
+                (-toDesk * 4.5f + Vector3.up * 1.6f - side * 1.5f).normalized,
+                (-toDesk * 4.5f + Vector3.up * 1.2f).normalized,
+                (-toDesk * 2.5f + Vector3.up * 1.2f + side * 2.5f).normalized,
+                (-toDesk * 2.5f + Vector3.up * 1.2f - side * 2.5f).normalized,
+            };
+            Vector3 best = eye;
+            float bestRoom = -1f;
+            foreach (var dir in tries)
+            {
+                float room = Want;
+                foreach (var h in Physics.SphereCastAll(eye, Radius, dir, Want + Margin, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (h.distance <= 0f) continue;   // already touching it at the start (the desk, the chair)
+                    if (h.collider.GetComponentInParent<FirstPersonController>() != null) continue;
+                    if (desk != null && h.collider.transform.IsChildOf(desk)) continue;
+                    if (chair != null && h.collider.transform.IsChildOf(chair)) continue;
+                    room = Mathf.Min(room, h.distance - Margin);
+                }
+                room = Mathf.Max(0.3f, room);
+                if (room > bestRoom + 0.25f) { bestRoom = room; best = eye + dir * room; }   // the first (nicest) one wins a tie
+            }
+            return best;
         }
 
         static void Supervisor(string line) => Dialogue.TriggerSay(new[] { line }, "", true);

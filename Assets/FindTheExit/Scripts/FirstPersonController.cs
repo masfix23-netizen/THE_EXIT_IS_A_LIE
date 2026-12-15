@@ -75,8 +75,8 @@ namespace FindTheExit
 
         void Update()
         {
-            if (InputBlocked) return;
-            if (Input.GetKeyDown(KeyCode.Escape)) LockCursor(false);
+            if (InputBlocked || MainMenu.Showing) return;
+            // (Esc opens the pause menu, which frees the mouse.)
             if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked) LockCursor(true);
 
             Look();
@@ -87,8 +87,9 @@ namespace FindTheExit
         {
             if (Cursor.lockState != CursorLockMode.Locked || cameraPivot == null) return;
 
-            float mx = Input.GetAxis("Mouse X") * mouseSensitivity;
-            float my = Input.GetAxis("Mouse Y") * mouseSensitivity;
+            float sens = GameSettings.MouseSensitivity;   // from Settings
+            float mx = Input.GetAxis("Mouse X") * sens;
+            float my = Input.GetAxis("Mouse Y") * sens;
 
             transform.Rotate(0f, mx, 0f);
             pitch = Mathf.Clamp(pitch - my, -maxLookAngle, maxLookAngle);
@@ -99,7 +100,7 @@ namespace FindTheExit
         {
             bool grounded = controller.isGrounded;
 
-            Vector2 input = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+            Vector2 input = GameSettings.Move();
             if (input.sqrMagnitude > 1f) input.Normalize();
             Vector3 wish = (transform.right * input.x + transform.forward * input.y) * walkSpeed;
 
@@ -114,7 +115,7 @@ namespace FindTheExit
                 horizontal = Vector3.Lerp(horizontal, wish, airControl * 8f * Time.deltaTime);
             }
 
-            if (Input.GetButtonDown("Jump")) jumpQueued = true;
+            if (Input.GetKeyDown(GameSettings.Jump)) jumpQueued = true;
             if (jumpQueued && grounded)
             {
                 velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
@@ -149,7 +150,7 @@ namespace FindTheExit
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || dotTexture == null) return;
+            if (Event.current.type != EventType.Repaint || dotTexture == null || MainMenu.Showing) return;
             float s = Mathf.Max(6f, Screen.height * dotSize);
             var prev = GUI.color;
             GUI.color = dotColor;

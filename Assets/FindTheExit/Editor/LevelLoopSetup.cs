@@ -29,8 +29,8 @@ namespace FindTheExit.EditorTools
             };
             EditorSceneManager.sceneSaving += (scene, path) => RefreshCopy(scene, false);
 
-            if (!Application.isBatchMode) EditorApplication.delayCall += OfferSetupIfNeeded;
-            if (!Application.isBatchMode)
+            if (!Application.isBatchMode && AutoBuildSwitch.Enabled) EditorApplication.delayCall += OfferSetupIfNeeded;
+            if (!Application.isBatchMode && AutoBuildSwitch.Enabled)
             {
                 repairStart = EditorApplication.timeSinceStartup;
                 EditorApplication.delayCall += AutoRepairOnce;

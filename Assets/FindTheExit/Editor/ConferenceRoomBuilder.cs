@@ -44,6 +44,7 @@ namespace FindTheExit.EditorTools
         static ConferenceRoomBuilder()
         {
             if (Application.isBatchMode) return;
+            if (!AutoBuildSwitch.Enabled) return;
             EditorApplication.delayCall += AutoBuildOnce;
             EditorApplication.playModeStateChanged += s => { if (s == PlayModeStateChange.EnteredEditMode) EditorApplication.delayCall += AutoBuildOnce; };
         }

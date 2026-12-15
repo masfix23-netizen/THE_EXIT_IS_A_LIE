@@ -177,9 +177,21 @@ namespace FindTheExit
         void OnTouched(Interactable thing) => Touched(thing.transform.position);
         void OnPickedUp(Pickup thing) => Touched(thing.transform.position);
 
+        /// <summary>The phone is ringing, you're on it, or he's still asking about it: hold everything until it's over.</summary>
+        static bool PhoneBusy => PrintAndPhoneTask.Instance != null && PrintAndPhoneTask.Instance.Busy;
+        /// <summary>He asked you to get the conference room ready, so no telling you off for being in there or touching the chairs.</summary>
+        bool PrepJobHere => ConferencePrepTask.Instance != null && ConferencePrepTask.Instance.room == transform &&
+                            (ConferencePrepTask.Instance.Active || ConferencePrepTask.Instance.Starting);
+
+        /// <summary>You've walked into this area and everything he says when you do has been said.</summary>
+        public bool EnterSpeechDone => entered && toSay.Count == 0 && !Dialogue.IsOpen;
+
+        /// <summary>The area talk on this object (the real level, not the loop copy), if there is one.</summary>
+        public static AreaTalk For(Transform root) => root != null ? root.GetComponent<AreaTalk>() : null;
+
         void Touched(Vector3 where)
         {
-            if (PrintAndPhoneTask.OnTheCall || HelperComputer.Chatting) return;   // he doesn't know about these
+            if (PrintAndPhoneTask.OnTheCall || PhoneBusy || HelperComputer.Chatting || PrepJobHere) return;   // he doesn't know about these
             if (!entered || touchLines == null || touchIndex >= touchLines.Length) return;
             if (!Inside(where) && !Inside(player.position)) return;
             if (Time.time - lastTouchTalk < 25f) return;   // not every single time
@@ -190,6 +202,7 @@ namespace FindTheExit
         void Update()
         {
             if (player == null || floors.Count == 0 || Apartment.Active || PrintAndPhoneTask.OnTheCall || HelperComputer.Chatting || EndingCutscene.Playing) return;
+            bool phoneBusy = PhoneBusy;   // still notice you walking in and hanging about, but say it once the call is over
 
             if (!entered && Inside(player.position))
             {
@@ -200,14 +213,14 @@ namespace FindTheExit
             }
 
             if (entered && !lingered && !lingerSaid && lingerSeconds > 0f && lingerLines != null &&
-                Time.time - enteredAt > lingerSeconds && Inside(player.position))
+                Time.time - enteredAt > lingerSeconds && Inside(player.position) && !PrepJobHere)
             {
                 lingered = lingerSaid = true;
                 toSay.Enqueue(lingerLines);
             }
 
             // One speech at a time.
-            if (toSay.Count > 0 && !Dialogue.IsOpen) Dialogue.TriggerSay(toSay.Dequeue(), "", true);
+            if (toSay.Count > 0 && !phoneBusy && !Dialogue.IsOpen && !Choice.IsOpen) Dialogue.TriggerSay(toSay.Dequeue(), "", true);
         }
 
         bool Inside(Vector3 p)

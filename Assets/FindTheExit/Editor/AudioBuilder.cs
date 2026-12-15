@@ -40,6 +40,7 @@ namespace FindTheExit.EditorTools
         static AudioBuilder()
         {
             if (Application.isBatchMode) return;
+            if (!AutoBuildSwitch.Enabled) return;
             EditorApplication.delayCall += AutoBuildOnce;
         }
 

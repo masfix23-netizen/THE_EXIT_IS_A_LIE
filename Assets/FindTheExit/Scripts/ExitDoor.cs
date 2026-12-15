@@ -119,7 +119,7 @@ namespace FindTheExit
                 if (amount <= 0.001f && target == 0)
                 {
                     lookedAt = IsLookedAt();
-                    if (lookedAt && Input.GetKeyDown(key) && !Dialogue.IsOpen)
+                    if (lookedAt && Input.GetKeyDown(GameSettings.Interact) && !Dialogue.IsOpen)
                     {
                         string unlocked = IsLocked ? DoorLock.TryAll(this) : null;   // try what you're holding
                         if (IsLocked)
@@ -176,7 +176,7 @@ namespace FindTheExit
             var r = new Rect(Screen.width * 0.5f - s * 0.5f, Screen.height * 0.5f + Screen.height * 0.035f, s, s);
             var prev = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, t);
-            GUI.DrawTexture(r, keyIcon, ScaleMode.ScaleToFit, true);
+            GameSettings.DrawKeyPrompt(r, keyIcon);
             GUI.color = prev;
         }
 

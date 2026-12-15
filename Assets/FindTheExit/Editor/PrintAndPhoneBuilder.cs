@@ -30,6 +30,7 @@ namespace FindTheExit.EditorTools
         static PrintAndPhoneBuilder()
         {
             if (Application.isBatchMode) return;
+            if (!AutoBuildSwitch.Enabled) return;
             EditorApplication.delayCall += AutoBuildOnce;
         }
 

@@ -32,6 +32,7 @@ namespace FindTheExit.EditorTools
         static HelperAndMeetingBuilder()
         {
             if (Application.isBatchMode) return;
+            if (!AutoBuildSwitch.Enabled) return;
             EditorApplication.delayCall += AutoBuildOnce;
         }
 

@@ -24,6 +24,7 @@ namespace FindTheExit.EditorTools
         static EndingBuilder()
         {
             if (Application.isBatchMode) return;
+            if (!AutoBuildSwitch.Enabled) return;
             EditorApplication.delayCall += AutoBuildOnce;
         }
 

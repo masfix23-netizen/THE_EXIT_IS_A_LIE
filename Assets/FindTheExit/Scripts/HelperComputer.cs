@@ -9,6 +9,8 @@ namespace FindTheExit
     /// (the Supervisor doesn't know).
     /// Press E to talk. You can ask for hints (where something is, how to get it, or how to unlock something),
     /// or report the computer to the Supervisor: he's pleased (trust +2) and switches it off for good.
+    /// The hints come in order, one new question every loop (the old ones stay), and you can only ask
+    /// one question per loop: any longer on the line and he'd notice.
     /// </summary>
     public class HelperComputer : Interactable
     {
@@ -34,6 +36,11 @@ namespace FindTheExit
         };
         [TextArea] public string[] againLines = { "You're back. What do you need?" };
         [TextArea] public string[] byeLines = { "Be careful out there. He's always watching." };
+        [TextArea] public string[] onceALoopLines =
+        {
+            "Not now. I've already been on too long, he'll notice.",
+            "Come back after the next loop. I'll have something new for you."
+        };
 
         public Hint[] hints =
         {
@@ -74,9 +81,59 @@ namespace FindTheExit
         /// <summary>You've reported it: the screen is off for good.</summary>
         public static bool Reported { get; private set; }
         static bool metInterloper;
+        /// <summary>How many of the hints you can ask about (one more every loop once it's on).</summary>
+        static int unlocked;
+        /// <summary>How many of them you've seen in the list (a new one makes the screen flash again).</summary>
+        static int seen;
+        /// <summary>The loop you last asked a question on (one question per loop).</summary>
+        static int askedOnLoop = -1;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Chatting = false; Reported = false; metInterloper = false; }
+        static void ResetStatics() { Chatting = false; Reported = false; metInterloper = false; unlocked = 0; seen = 0; askedOnLoop = -1; }
+
+        static bool AskedThisLoop => askedOnLoop == LevelLoop.LoopNumber;
+        bool HasNews => !metInterloper || (unlocked > seen && !AskedThisLoop);
+
+        void OnEnable() { if (!IsCopy) LevelLoop.Looped += OnLooped; }
+        void OnDisable() => LevelLoop.Looped -= OnLooped;
+
+        void OnLooped(int loops)
+        {
+            if (unlocked > 0 && hints != null) unlocked = Mathf.Min(unlocked + 1, hints.Length);
+        }
+
+        // The monitor, keyboard and mouse together (forgiving to aim at: a small screen on a low desk).
+        Bounds aimBox;
+        bool aimBoxMade;
+
+        protected override bool IsLookedAt()
+        {
+            if (base.IsLookedAt()) return true;
+            var cam = Camera.main;
+            if (cam == null) return false;
+            if (!aimBoxMade) MakeAimBox();
+            var ray = new Ray(cam.transform.position, cam.transform.forward);
+            if (!aimBox.IntersectRay(ray, out float d) || d > reach + 0.5f) return false;
+            // Something else in the way (a wall, a door)? Then you're not looking at it.
+            var hit = LookHit(d + 0.05f, QueryTriggerInteraction.Ignore);
+            return !hit.HasValue || hit.Value.distance >= d - 0.05f || aimBox.Contains(hit.Value.point);
+        }
+
+        void MakeAimBox()
+        {
+            aimBoxMade = true;
+            var group = transform.parent != null && transform.parent.name.Contains("Computer") ? transform.parent : transform;
+            var rs = group.GetComponentsInChildren<Renderer>();
+            aimBox = new Bounds(transform.position, Vector3.zero);
+            bool any = false;
+            foreach (var r in rs)
+            {
+                if (r is ParticleSystemRenderer) continue;
+                if (!any) { aimBox = r.bounds; any = true; }
+                else aimBox.Encapsulate(r.bounds);
+            }
+            aimBox.Expand(new Vector3(0.3f, 0.25f, 0.3f));
+        }
 
         MaterialPropertyBlock block;
         bool busy;
@@ -100,19 +157,30 @@ namespace FindTheExit
             Interloper(metInterloper ? againLines : introductionLines);
             metInterloper = true;
 
+            if (unlocked < 1) unlocked = Mathf.Min(1, hints.Length);
+            seen = unlocked;
+
             while (true)
             {
                 yield return Quiet();
-                var options = new string[hints.Length + 2];
-                for (int i = 0; i < hints.Length; i++) options[i] = hints[i].question;
-                options[hints.Length] = "Report this computer to the Supervisor.";
-                options[hints.Length + 1] = "Goodbye.";
+                int count = Mathf.Clamp(unlocked, 0, hints.Length);
+                var options = new string[count + 2];
+                for (int i = 0; i < count; i++) options[i] = hints[i].question;
+                options[count] = "Report this computer to the Supervisor.";
+                options[count + 1] = "Goodbye.";
                 int picked = -1;
-                Choice.Ask("Ask The Interloper...", options, p => picked = p);
+                Choice.Ask(AskedThisLoop ? "Ask The Interloper... (come back next loop)" : "Ask The Interloper... (one question per loop)",
+                           options, p => picked = p);
                 yield return new WaitUntil(() => picked >= 0);
 
-                if (picked < hints.Length) { Interloper(hints[picked].answer); continue; }
-                if (picked == hints.Length + 1) { Interloper(byeLines); break; }
+                if (picked < count)
+                {
+                    if (AskedThisLoop) { Interloper(onceALoopLines); continue; }
+                    askedOnLoop = LevelLoop.LoopNumber;
+                    Interloper(hints[picked].answer);
+                    continue;
+                }
+                if (picked == count + 1) { Interloper(byeLines); break; }
 
                 // Reporting it.
                 Dialogue.TriggerSay(reportLine, "YOU", false);
@@ -139,18 +207,19 @@ namespace FindTheExit
 
             // An unread message: it pings now and then while you're close enough to hear it.
             var cam = Camera.main;
-            if (Online && !metInterloper && !Reported && !IsCopy && cam != null && Time.time >= nextPing &&
+            if (Online && HasNews && !Reported && !IsCopy && cam != null && Time.time >= nextPing &&
                 Vector3.Distance(cam.transform.position, transform.position) < 9f)
             {
                 nextPing = Time.time + Random.Range(20f, 30f);
                 GameAudio.Notification(transform.position);
             }
 
-            // Off until the call is over, then flashing until you've talked to The Interloper, then a slow glow; black once reported.
+            // Off until the call is over, then flashing while there's something new to ask, then a slow glow; black once reported.
+            if (Online && unlocked == 0 && !IsCopy && hints != null && hints.Length > 0) unlocked = 1;
             float level;
             bool off = Reported || !Online;
             if (off) level = 0f;
-            else if (!metInterloper) level = Mathf.Repeat(Time.time, 0.9f) < 0.45f ? 1f : 0.15f;
+            else if (HasNews) level = Mathf.Repeat(Time.time, 0.9f) < 0.45f ? 1f : 0.15f;
             else level = 0.6f + 0.25f * Mathf.Sin(Time.time * 2f);
 
             Color c = off ? new Color(0.02f, 0.02f, 0.02f) : Color.Lerp(new Color(0.02f, 0.08f, 0.03f), green, level);
