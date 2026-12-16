@@ -103,5 +103,42 @@ namespace FindTheExit.EditorTools
                       (report.summary.totalSize / (1024f * 1024f)).ToString("0.0") + " MB, " + report.summary.totalErrors + " errors -> " + folder);
             if (report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorUtility.RevealInFinder(folder);
         }
+
+        // ------------------------------------------------------------------ occlusion culling (Windows and WebGL)
+
+        const string Office = "Assets/Scenes/Office.unity";
+
+        /// <summary>
+        /// Bakes occlusion culling for the office: walls hide what's behind them, so the rooms you can't see aren't
+        /// drawn. The level's static walls, floors and fittings (already marked Occluder/Occludee Static) are the
+        /// occluders; everything else is hidden behind them too. The game switches it off while walls come apart.
+        /// </summary>
+        [MenuItem("The Exit Is A Lie/Bake Occlusion Culling")]
+        static void BakeOcclusion()
+        {
+            if (!UnityEditor.SceneManagement.EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene();
+            if (scene.path != Office) scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(Office);
+            if (!EditorUtility.DisplayDialog("Bake Occlusion Culling",
+                    "This bakes occlusion culling for the Office scene and saves it. It can take several minutes.", "Bake", "Cancel"))
+                return;
+            StaticOcclusionCulling.smallestOccluder = 1.5f;
+            StaticOcclusionCulling.smallestHole = 0.2f;
+            StaticOcclusionCulling.backfaceThreshold = 100f;
+            bool ok = StaticOcclusionCulling.Compute();
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+            Debug.Log(ok ? "[Occlusion] Baked and saved (" + (StaticOcclusionCulling.umbraDataSize / 1024) + " KB)." : "[Occlusion] Bake failed or was cancelled.");
+        }
+
+        [MenuItem("The Exit Is A Lie/Clear Occlusion Culling")]
+        static void ClearOcclusion()
+        {
+            StaticOcclusionCulling.Clear();
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene();
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+            Debug.Log("[Occlusion] Cleared.");
+        }
     }
 }

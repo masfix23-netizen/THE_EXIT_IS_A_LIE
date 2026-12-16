@@ -55,6 +55,9 @@ namespace FindTheExit
 
         void Start() => LockCursor(true);
 
+        /// <summary>Stops all movement, falling included (used when the player is put somewhere).</summary>
+        public void Halt() => velocity = Vector3.zero;
+
         /// <summary>Looks straight ahead again (used after waking up on the floor).</summary>
         public void ResetLook()
         {

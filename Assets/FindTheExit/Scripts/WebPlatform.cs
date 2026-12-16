@@ -41,69 +41,28 @@ namespace FindTheExit
 
         /// <summary>The pause key in the browser: Escape belongs to the browser (it releases the mouse), so P or Tab.</summary>
         public static bool PauseKeyDown => Active ? Input.GetKeyDown(KeyCode.P) || Input.GetKeyDown(KeyCode.Tab) : Input.GetKeyDown(KeyCode.Escape);
-    }
 
-    /// <summary>
-    /// Browser-only tuning, made by itself in WebGL builds. Keeps the lights that matter casting shadows: only the
-    /// few shadowed lights nearest the camera keep their shadows (hard, not soft); the rest light the room without.
-    /// Realtime reflection probes render once instead of every frame.
-    /// </summary>
-    public class WebGLTuning : MonoBehaviour
-    {
-        const int ShadowedLights = 4;
+        /// <summary>When fullscreen was last switched (the browser may let go of the mouse while it changes).</summary>
+        public static float FullscreenChangedAt = -10f;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void Create()
+        /// <summary>
+        /// Switches fullscreen on or off. A browser only allows it during a click or key press, so call this on
+        /// mouse-down or key-down: the switch then happens as the button or key is released.
+        /// </summary>
+        public static void ToggleFullscreen()
         {
-            if (!WebPlatform.Active || FindObjectOfType<WebGLTuning>() != null) return;
-            var go = new GameObject("WebGL Tuning");
-            DontDestroyOnLoad(go);
-            go.AddComponent<WebGLTuning>();
+            FullscreenChangedAt = Time.unscaledTime;
+            Screen.fullScreen = !Screen.fullScreen;
         }
 
-        readonly List<Light> lights = new List<Light>();
-        readonly Dictionary<Light, LightShadows> wanted = new Dictionary<Light, LightShadows>();
-        float nextScan, nextSort;
-
-        void Update()
+        /// <summary>F switches fullscreen in the browser, unless F has been given to one of the controls.</summary>
+        public static bool FullscreenKeyDown
         {
-            if (Time.unscaledTime >= nextScan) { nextScan = Time.unscaledTime + 4f; Scan(); }
-            if (Time.unscaledTime >= nextSort) { nextSort = Time.unscaledTime + 0.4f; Shadows(); }
-        }
-
-        /// <summary>Every light that wants shadows (new ones come and go: the endings and rooms make their own).</summary>
-        void Scan()
-        {
-            lights.Clear();
-            foreach (var l in FindObjectsOfType<Light>())
+            get
             {
-                if (!wanted.ContainsKey(l)) wanted[l] = l.shadows;
-                if (wanted[l] == LightShadows.None) continue;
-                if (l.type == LightType.Directional) { l.shadows = LightShadows.Hard; continue; }
-                lights.Add(l);
-            }
-            foreach (var p in FindObjectsOfType<ReflectionProbe>())
-                if (p.mode == UnityEngine.Rendering.ReflectionProbeMode.Realtime && p.refreshMode == UnityEngine.Rendering.ReflectionProbeRefreshMode.EveryFrame)
-                    p.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.OnAwake;
-            // Forget lights that were destroyed.
-            var gone = new List<Light>();
-            foreach (var k in wanted.Keys) if (k == null) gone.Add(k);
-            foreach (var k in gone) wanted.Remove(k);
-        }
-
-        void Shadows()
-        {
-            var cam = Camera.main;
-            if (cam == null) return;
-            Vector3 at = cam.transform.position;
-            lights.RemoveAll(l => l == null);
-            lights.Sort((a, b) => (a.transform.position - at).sqrMagnitude.CompareTo((b.transform.position - at).sqrMagnitude));
-            int given = 0;
-            foreach (var l in lights)
-            {
-                bool on = l.isActiveAndEnabled && given < ShadowedLights && (l.transform.position - at).sqrMagnitude < (l.range + 6f) * (l.range + 6f);
-                if (on) given++;
-                l.shadows = on ? LightShadows.Hard : LightShadows.None;
+                if (!Active || !Input.GetKeyDown(KeyCode.F)) return false;
+                foreach (var a in GameSettings.Actions) if (GameSettings.Key(a) == KeyCode.F) return false;
+                return true;
             }
         }
     }

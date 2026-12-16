@@ -96,9 +96,14 @@ namespace FindTheExit
             // A browser won't play any sound until the player has clicked or pressed something on the page.
             if (WebPlatform.Active)
             {
-                waitingForClick = true;
-                while (!(Input.anyKeyDown || Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1))) yield return null;
-                waitingForClick = false;
+                if (Disclaimer)
+                    while (Disclaimer) yield return null;   // its Continue click lets the sound in
+                else
+                {
+                    waitingForClick = true;
+                    while (!(Input.anyKeyDown || Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1))) yield return null;
+                    waitingForClick = false;
+                }
             }
             yield return new WaitForSecondsRealtime(1f);
             if (!atStart || leaving) yield break;
@@ -179,6 +184,13 @@ namespace FindTheExit
 
         bool waitingForClick, hadLock;
 
+        /// <summary>
+        /// The browser version opens on a short notice (headphones; the download is the better way to play). Shown once
+        /// per visit; its Continue click is also the click a browser needs before it lets the game make sound.
+        /// </summary>
+        static bool disclaimerSeen;
+        bool Disclaimer => WebPlatform.Active && !disclaimerSeen;
+
         void Update()
         {
             if (rebinding == null)
@@ -192,6 +204,7 @@ namespace FindTheExit
                     else if (mode == Mode.Hidden && !FirstPersonController.InputBlocked && !EndingCutscene.Playing) Pause();
                 }
             }
+            if (WebPlatform.FullscreenKeyDown && rebinding == null) WebPlatform.ToggleFullscreen();
             if (WebPlatform.Active) BrowserMouse();
             if (set != null) AnimateSet();
             if (Showing && !leaving)
@@ -213,7 +226,9 @@ namespace FindTheExit
         void BrowserMouse()
         {
             bool locked = Cursor.lockState == CursorLockMode.Locked;
-            if (Playing && hadLock && !locked) Pause();
+            // Switching fullscreen can let go of the mouse for a moment: that isn't the player leaving (click to carry on).
+            bool switching = Time.unscaledTime - WebPlatform.FullscreenChangedAt < 1.5f;
+            if (Playing && hadLock && !locked && !switching) Pause();
             hadLock = locked && Playing;
         }
 
@@ -273,7 +288,7 @@ namespace FindTheExit
                 m.mainTextureScale = new Vector2(12f, 12f);
                 floor.GetComponent<Renderer>().sharedMaterial = m;
             }
-            else floor.GetComponent<Renderer>().material.color = new Color(0.18f, 0.18f, 0.19f);
+            else floor.GetComponent<Renderer>().sharedMaterial = FxKit.Mat(new Color(0.18f, 0.18f, 0.19f), 0.15f);
 
             // The desk, with an old computer on it, and an empty chair pushed back from it.
             var desk = Prop("Desk", Vector3.zero, 0f);
@@ -309,16 +324,14 @@ namespace FindTheExit
             cord.transform.SetParent(bulbPivot, false);
             cord.transform.localPosition = new Vector3(0f, -0.45f, 0f);
             cord.transform.localScale = new Vector3(0.01f, 0.45f, 0.01f);
-            cord.GetComponent<Renderer>().material.color = new Color(0.05f, 0.05f, 0.05f);
+            // (Proper URP materials: a primitive's own default material draws purple in a build.)
+            cord.GetComponent<Renderer>().sharedMaterial = FxKit.Mat(new Color(0.05f, 0.05f, 0.05f), 0.3f);
             var glass = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             Destroy(glass.GetComponent<Collider>());
             glass.transform.SetParent(bulbPivot, false);
             glass.transform.localPosition = new Vector3(0f, -0.95f, 0f);
             glass.transform.localScale = Vector3.one * 0.09f;
-            var gm = glass.GetComponent<Renderer>().material;
-            gm.color = new Color(1f, 0.9f, 0.7f);
-            gm.EnableKeyword("_EMISSION");
-            if (gm.HasProperty("_EmissionColor")) gm.SetColor("_EmissionColor", new Color(1f, 0.8f, 0.55f) * 3f);
+            glass.GetComponent<Renderer>().sharedMaterial = FxKit.Mat(new Color(1f, 0.9f, 0.7f), 0.8f, new Color(1f, 0.8f, 0.55f) * 3f);
             glass.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             bulb = MakeLight("Bulb light", Vector3.zero, new Color(1f, 0.82f, 0.6f), 1.6f, 6f, LightShadows.Soft);
             bulb.transform.SetParent(bulbPivot, false);
@@ -490,6 +503,12 @@ namespace FindTheExit
                                     ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.07f), 0f, 0f);
             }
 
+            if (Disclaimer && mode == Mode.Main && !leaving)
+            {
+                DisclaimerPage(s);
+                return;
+            }
+
             if (!leaving)
             {
                 if (mode == Mode.Main) MainPage(s);
@@ -499,6 +518,34 @@ namespace FindTheExit
 
             if (fade > 0.001f)
                 GUI.DrawTexture(full, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, fade), 0f, 0f);
+        }
+
+        void DisclaimerPage(float s)
+        {
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, new Color(0.02f, 0.02f, 0.025f, 1f), 0f, 0f);
+            float w = Mathf.Min(720 * s, Screen.width - 40 * s), x = (Screen.width - w) / 2f, y = Screen.height * 0.2f;
+
+            var head = new GUIStyle(titleStyle) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(44 * s) };
+            Shadowed(new Rect(x, y, w, 60 * s), "DISCLAIMER", head, new Color(0.8f, 0.22f, 0.18f));
+            y += 84 * s;
+
+            var body = new GUIStyle(taglineStyle) { alignment = TextAnchor.UpperCenter, wordWrap = true, fontSize = Mathf.RoundToInt(20 * s) };
+            GameSettings.Paint(body, new Color(0.88f, 0.86f, 0.8f));
+            GUI.Label(new Rect(x, y, w, 34 * s), "Headphones are recommended. Sound matters in this game.", body);
+            y += 54 * s;
+            body.fontSize = Mathf.RoundToInt(17 * s);
+            GameSettings.Paint(body, new Color(0.7f, 0.69f, 0.65f));
+            GUI.Label(new Rect(x, y, w, 70 * s),
+                "You're playing the browser version. It's fine to play here, but the official download (Windows .exe) " +
+                "is the recommended way to play: smoother, with better lighting and sound.", body);
+            y += 84 * s;
+            body.fontSize = Mathf.RoundToInt(15 * s);
+            GameSettings.Paint(body, new Color(0.55f, 0.55f, 0.53f));
+            GUI.Label(new Rect(x, y, w, 50 * s), "Graphics start on Low (change it in Settings). Press F for fullscreen, P or Tab to pause.", body);
+            y += 70 * s;
+
+            if (Button(new Rect((Screen.width - 240 * s) / 2f, y, 240 * s, 50 * s), "Continue", s, false, true))
+                disclaimerSeen = true;
         }
 
         void MainPage(float s)
@@ -564,13 +611,24 @@ namespace FindTheExit
             y += 30 * s;
             float newSens = GUI.HorizontalSlider(new Rect(x, y + 6 * s, inner, 20 * s), sens, 0.2f, 8f);
             if (Mathf.Abs(newSens - sens) > 0.001f) GameSettings.MouseSensitivity = Mathf.Round(newSens * 10f) / 10f;
-            y += 44 * s;
+            y += 40 * s;
+
+            // Graphics quality
+            GUI.Label(new Rect(x, y + 4 * s, inner * 0.3f, 26 * s), "Graphics", labelStyle);
+            float gx = x + inner * 0.3f, gw = (inner * 0.7f - 16 * s) / 3f;
+            for (int i = 0; i < 3; i++)
+            {
+                var tier = (GraphicsTier)i;
+                if (Button(new Rect(gx + i * (gw + 8 * s), y, gw, 34 * s), GraphicsQuality.Labels[i], s, GraphicsQuality.Current == tier, true))
+                    GraphicsQuality.Set(tier);
+            }
+            y += 46 * s;
 
             // Keybinds
             headingStyle.fontSize = Mathf.RoundToInt(20 * s);
             GUI.Label(new Rect(x, y, inner, 30 * s), "KEYBINDS", headingStyle);
             y += 36 * s;
-            float row = 38 * s;
+            float row = 34 * s;
             foreach (var a in GameSettings.Actions)
             {
                 GUI.Label(new Rect(x, y, inner * 0.6f, row - 6 * s), GameSettings.Label(a), labelStyle);
@@ -582,12 +640,20 @@ namespace FindTheExit
             }
             smallStyle.fontSize = Mathf.RoundToInt(13 * s);
             GameSettings.Paint(smallStyle, new Color(0.55f, 0.55f, 0.53f));
-            GUI.Label(new Rect(x, y, inner, 22 * s), rebinding != null ? "Press the new key (Esc to cancel)." : "Click a key to change it. Esc pauses the game.", smallStyle);
+            GUI.Label(new Rect(x, y, inner, 22 * s), rebinding != null ? "Press the new key (Esc to cancel)." : (WebPlatform.Active ? "Click a key to change it. P or Tab pauses the game, F is fullscreen." : "Click a key to change it. Esc pauses the game."), smallStyle);
             y += 32 * s;
 
-            float bw = (inner - 12 * s) / 2f;
-            if (Button(new Rect(x, box.yMax - 66 * s, bw, 46 * s), "Reset keys", s, false, true)) { GameSettings.ResetKeys(); rebinding = null; }
-            if (Button(new Rect(x + bw + 12 * s, box.yMax - 66 * s, bw, 46 * s), "Back", s, false, true)) { rebinding = null; mode = settingsReturn; }
+            float bw = (inner - 24 * s) / 3f;
+            // Fullscreen switches on the press itself (a browser only allows it during the click).
+            var full = new Rect(x, box.yMax - 66 * s, bw, 46 * s);
+            if (Event.current.type == EventType.MouseDown && full.Contains(Event.current.mousePosition))
+            {
+                WebPlatform.ToggleFullscreen();
+                Event.current.Use();
+            }
+            Button(full, Screen.fullScreen ? "Fullscreen: On" : "Fullscreen: Off", s, false, true);
+            if (Button(new Rect(x + bw + 12 * s, box.yMax - 66 * s, bw, 46 * s), "Reset keys", s, false, true)) { GameSettings.ResetKeys(); rebinding = null; }
+            if (Button(new Rect(x + 2 * (bw + 12 * s), box.yMax - 66 * s, bw, 46 * s), "Back", s, false, true)) { rebinding = null; mode = settingsReturn; }
         }
 
         /// <summary>While a keybind is waiting, the next key pressed becomes its key.</summary>

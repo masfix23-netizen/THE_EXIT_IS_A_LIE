@@ -558,6 +558,8 @@ namespace FindTheExit
             }
             doorHinge.localRotation = closed * Quaternion.Euler(0f, -105f, 0f);
             doorOpen = true;
+            // The room behind it is made now, well before anyone walks in (its floor is solid long before it's needed).
+            BuildChamber();
 
             // The key, still in your hand, starts to glow... and comes apart.
             var inv = Inventory.Instance;
@@ -640,9 +642,18 @@ namespace FindTheExit
         // ------------------------------------------------------------------ 3. the chamber
 
         static readonly Vector3 ChamberOrigin = new Vector3(3000f, -2200f, 3000f);   // far from everything
-        const float ChamberSize = 9f, ChamberHeight = 5f;
+        const float ChamberSize = 9f, ChamberHeight = 7f;
+        /// <summary>You arrive this far above the floor (and drop onto it while the screen is still black).</summary>
+        const float ArriveHeight = 4.1f;
+        /// <summary>The Essence floats this far above the top of its pedestal.</summary>
+        const float AbovePedestal = 1.5f;
+        Collider floorSolid;
+        Renderer pedestalTop;
+        /// <summary>The top of the chamber's floor, measured from the floor itself.</summary>
+        float FloorTop => floorSolid != null ? floorSolid.bounds.max.y : ChamberOrigin.y;
+        /// <summary>Where the Essence floats, measured from the pedestal itself.</summary>
+        float EssenceY => (pedestalTop != null ? pedestalTop.bounds.max.y : ChamberOrigin.y + 0.97f) + AbovePedestal;
         /// <summary>Where the Essence floats: well clear of the pedestal (its top is at about 1 m).</summary>
-        const float EssenceHeight = 2.1f;
         Transform chamber, essence, essenceSpin;
         Light essenceLight;
         Pickup essencePickup;
@@ -667,14 +678,14 @@ namespace FindTheExit
             float h = ChamberSize * 0.5f, t = 0.4f;
             var stone = FxKit.Surface("Maint_Wall", new Color(0.18f, 0.18f, 0.2f), new Vector2(3f, 2f), new Color(0.1f, 0.1f, 0.11f));
             var floor = FxKit.Surface("Maint_Floor", new Color(0.2f, 0.2f, 0.22f), new Vector2(3f, 3f), new Color(0.1f, 0.1f, 0.11f));
+            // The floor you see, and one thick solid floor under it (wider than the room) that you stand on.
             FxKit.Box("Floor", chamber, o + new Vector3(0f, -t * 0.5f, 0f), new Vector3(ChamberSize + 2 * t, t, ChamberSize + 2 * t), floor);
-            // A thick, invisible slab under it all, so there's no way through the floor.
-            var slab = new GameObject("Floor Safety");
+            var slab = new GameObject("Floor Solid");
             slab.transform.SetParent(chamber, false);
-            slab.transform.position = o + new Vector3(0f, -1.5f, 0f);
+            slab.transform.position = o + new Vector3(0f, -1f, 0f);
             var sc = slab.AddComponent<BoxCollider>();
-            sc.size = new Vector3(ChamberSize + 6f, 3f, ChamberSize + 6f);
-            Physics.SyncTransforms();
+            sc.size = new Vector3(ChamberSize + 6f, 2f, ChamberSize + 6f);
+            floorSolid = sc;
             FxKit.Box("Ceiling", chamber, o + new Vector3(0f, ChamberHeight + t * 0.5f, 0f), new Vector3(ChamberSize + 2 * t, t, ChamberSize + 2 * t), stone);
             FxKit.Box("Wall L", chamber, o + new Vector3(-h - t * 0.5f, ChamberHeight * 0.5f, 0f), new Vector3(t, ChamberHeight, ChamberSize), stone);
             FxKit.Box("Wall R", chamber, o + new Vector3(h + t * 0.5f, ChamberHeight * 0.5f, 0f), new Vector3(t, ChamberHeight, ChamberSize), stone);
@@ -700,13 +711,14 @@ namespace FindTheExit
             var trim = FxKit.Mat(new Color(0.1f, 0.15f, 0.16f), 0.6f, new Color(0.2f, 0.7f, 0.8f) * 0.6f);
             Cyl("Pedestal Base", o + new Vector3(0f, 0.08f, 0f), new Vector3(1.1f, 0.08f, 1.1f), ped);
             Cyl("Pedestal Column", o + new Vector3(0f, 0.5f, 0f), new Vector3(0.45f, 0.38f, 0.45f), ped);
-            Cyl("Pedestal Top", o + new Vector3(0f, 0.92f, 0f), new Vector3(0.75f, 0.05f, 0.75f), ped);
+            pedestalTop = Cyl("Pedestal Top", o + new Vector3(0f, 0.92f, 0f), new Vector3(0.75f, 0.05f, 0.75f), ped).GetComponent<Renderer>();
             Cyl("Pedestal Ring", o + new Vector3(0f, 0.975f, 0f), new Vector3(0.6f, 0.006f, 0.6f), trim);
 
             // The Essence: a bright core in a slowly turning crystal shell.
             essence = new GameObject("Reality Essence").transform;
             essence.SetParent(chamber, false);
-            essence.position = o + new Vector3(0f, EssenceHeight, 0f);
+            Physics.SyncTransforms();
+            essence.position = new Vector3(o.x, EssenceY, o.z);
             var col = essence.gameObject.AddComponent<SphereCollider>();
             col.radius = 0.35f;
             var coreMat = FxKit.Mat(Color.white, 0.9f, new Color(0.7f, 0.95f, 1f) * 5f);
@@ -753,7 +765,7 @@ namespace FindTheExit
             top.transform.rotation = Quaternion.LookRotation(Vector3.down);
             top.type = LightType.Spot;
             top.spotAngle = 28f;
-            top.range = 7f;
+            top.range = 9.5f;
             top.intensity = 1.2f;
             top.color = new Color(0.7f, 0.8f, 1f);
 
@@ -763,7 +775,7 @@ namespace FindTheExit
             {
                 float s = Random.Range(0.03f, 0.11f);
                 var go = FxKit.Box("Fragment", chamber, o, new Vector3(s, s * Random.Range(0.5f, 1.4f), s * Random.Range(0.5f, 1.2f)), chip, false, Random.rotation);
-                floaters.Add((go.transform, Random.Range(0.45f, 1.3f), Random.Range(0.9f, 2.2f), Random.value * 360f, Random.Range(8f, 22f) * (Random.value < 0.5f ? 1f : -1f), Random.insideUnitSphere * 40f));
+                floaters.Add((go.transform, Random.Range(0.45f, 1.3f), Random.Range(1.3f, 2.9f), Random.value * 360f, Random.Range(8f, 22f) * (Random.value < 0.5f ? 1f : -1f), Random.insideUnitSphere * 40f));
             }
             var moteMat = FxKit.Mat(Color.black, 0f, new Color(0.5f, 0.95f, 1f) * 2.5f);
             for (int i = 0; i < 30; i++)
@@ -781,9 +793,32 @@ namespace FindTheExit
             chamberHum.transform.position = essence.position;
             chamberDrone = FxKit.Source(chamber.gameObject, GameAudio.I != null ? GameAudio.I.horrorDrone : null, 0f, true, GameAudio.Channel.Ambience);
             chamberDrone.pitch = 0.55f;
+            Physics.SyncTransforms();
         }
 
-        void Cyl(string name, Vector3 at, Vector3 scale, Material m)
+        /// <summary>Where you arrive in the chamber: just inside the doorway, facing the Essence.</summary>
+        static Vector3 ChamberEntry => ChamberOrigin + new Vector3(0f, 0f, -ChamberSize * 0.5f + 1.3f);
+
+        /// <summary>How high above the floor the player's feet are (negative: sunk into it).</summary>
+        float FeetAboveChamberFloor()
+        {
+            if (fpc == null || controller == null) return 0f;
+            float sy = Mathf.Abs(fpc.transform.lossyScale.y);
+            float feet = fpc.transform.position.y + (controller.center.y - controller.height * 0.5f) * sy;
+            return feet - FloorTop;
+        }
+
+        /// <summary>Nothing may shift the chamber: if something has, it goes back (and says so in the Console).</summary>
+        void KeepChamberInPlace()
+        {
+            if (chamber == null || (chamber.position - ChamberOrigin).sqrMagnitude < 0.0001f) return;
+            Debug.LogWarning("[RealityEssenceQuest] The chamber had moved to " + chamber.position + "; putting it back.");
+            chamber.position = ChamberOrigin;
+            chamber.rotation = Quaternion.identity;
+            Physics.SyncTransforms();
+        }
+
+        GameObject Cyl(string name, Vector3 at, Vector3 scale, Material m)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             go.name = name;
@@ -795,6 +830,7 @@ namespace FindTheExit
             Destroy(go.GetComponent<Collider>());
             var box = go.AddComponent<BoxCollider>();
             box.size = new Vector3(1f, 2f, 1f);
+            return go;
         }
 
         /// <summary>Walking through a doorway: a short fade, and you're on the other side.</summary>
@@ -811,8 +847,9 @@ namespace FindTheExit
             if (intoChamber)
             {
                 BuildChamber();
+                KeepChamberInPlace();
                 EnterChamberLook(true);
-                Move(ChamberOrigin + new Vector3(0f, 0f, -ChamberSize * 0.5f + 1.1f), Vector3.forward);
+                Move(ChamberEntry, Vector3.forward, FloorTop + ArriveHeight);
                 InChamber = true;
                 GameAudio.Silenced = true;
             }
@@ -823,12 +860,24 @@ namespace FindTheExit
                 InChamber = false;
                 GameAudio.Silenced = false;
             }
-            // Still black: settle onto the floor properly before anything shows.
-            for (float t = 0f; t < 0.6f; t += Time.deltaTime)
+            // Still black: let physics catch up, then drop onto the floor.
+            for (int i = 0; i < 4; i++) yield return new WaitForFixedUpdate();
+            float fall = 0f;
+            for (float t = 0f; t < 2.5f && controller != null && controller.enabled; t += Time.deltaTime)
             {
-                if (controller != null && controller.enabled) controller.Move(Vector3.down * 4f * Time.deltaTime);
+                fall += 18f * Time.deltaTime;
+                controller.Move(Vector3.down * fall * Time.deltaTime);
+                if (t > 0.1f && controller.isGrounded) break;
                 yield return null;
             }
+            if (intoChamber)
+            {
+                float feet = FeetAboveChamberFloor();
+                Debug.Log("[RealityEssenceQuest] In the chamber: feet " + feet.ToString("0.00") + " m above its floor (floor top " + FloorTop.ToString("0.00") + ").");
+                // Not standing on it (in it, under it, or stuck in the air): stand on it.
+                if (feet < -0.1f || feet > 0.3f) Move(ChamberEntry, Vector3.forward, FloorTop);
+            }
+            if (fpc != null) fpc.Halt();
             FirstPersonController.InputBlocked = false;
             yield return new WaitForSeconds(1.4f);
             for (float t = 0f; t < 1f; t += Time.deltaTime / 1f) { fade = 1f - t; yield return null; }
@@ -836,11 +885,14 @@ namespace FindTheExit
             doorBusy = false;
         }
 
-        void Move(Vector3 feet, Vector3 facing)
+        void Move(Vector3 feet, Vector3 facing, float? floorY = null)
         {
             if (fpc == null) return;
-            // Stand exactly on whatever floor is there.
-            if (Physics.Raycast(feet + Vector3.up * 1.5f, Vector3.down, out var ground, 4f, ~0, QueryTriggerInteraction.Ignore) &&
+            Physics.SyncTransforms();
+            // Stand exactly on the floor: a known height (the chamber), or whatever floor is there.
+            if (floorY.HasValue)
+                feet.y = floorY.Value;
+            else if (Physics.Raycast(feet + Vector3.up * 1.5f, Vector3.down, out var ground, 4f, ~0, QueryTriggerInteraction.Ignore) &&
                 ground.collider.GetComponentInParent<FirstPersonController>() == null)
                 feet = ground.point;
             else
@@ -851,6 +903,7 @@ namespace FindTheExit
             fpc.transform.SetPositionAndRotation(feet + Vector3.up * lift, Quaternion.LookRotation(facing));
             if (controller != null) controller.enabled = true;
             Physics.SyncTransforms();
+            fpc.Halt();
             fpc.ResetLook();
         }
 
@@ -894,7 +947,8 @@ namespace FindTheExit
             float t = Time.time;
             if (essence != null && !essenceTaken && !Cinematic)
             {
-                essence.position = ChamberOrigin + new Vector3(0f, EssenceHeight + Mathf.Sin(t * 1.3f) * 0.05f, 0f);
+                essence.position = new Vector3(ChamberOrigin.x, EssenceY + Mathf.Sin(t * 1.3f) * 0.05f, ChamberOrigin.z);
+                if (essenceLight != null) essenceLight.transform.position = essence.position;
                 essenceSpin.Rotate(new Vector3(12f, 30f, 7f) * Time.deltaTime, Space.Self);
                 if (essenceLight != null) essenceLight.intensity = 2.2f + 0.4f * Mathf.Sin(t * 2.1f);
             }
@@ -910,16 +964,19 @@ namespace FindTheExit
             {
                 if (m == null) continue;
                 m.position += Vector3.up * speed * Time.deltaTime;
-                if (m.position.y > ChamberOrigin.y + 3.2f)
+                if (m.position.y > ChamberOrigin.y + 3.8f)
                     m.position = ChamberOrigin + new Vector3(Random.Range(-1.2f, 1.2f), 0.4f, Random.Range(-1.2f, 1.2f));
             }
 
             if (!InChamber || fpc == null) return;
+            KeepChamberInPlace();
             Vector3 off = fpc.transform.position - ChamberOrigin;
-            // Never fall out of it: anywhere below or around the chamber puts you back inside.
-            if (!doorBusy && off.y < -2f && off.y > -200f && new Vector2(off.x, off.z).magnitude < 60f)
+            // Never in or under the floor: sunk into it, or below or around the chamber, puts you back at the doorway.
+            if (!doorBusy && !Cinematic && off.y > -200f && new Vector2(off.x, off.z).magnitude < 60f &&
+                (FeetAboveChamberFloor() < -0.25f || Mathf.Abs(off.x) > ChamberSize * 0.5f + 0.5f || Mathf.Abs(off.z) > ChamberSize * 0.5f + 0.5f))
             {
-                Move(ChamberOrigin + new Vector3(0f, 0f, -ChamberSize * 0.5f + 1.1f), Vector3.forward);
+                Debug.LogWarning("[RealityEssenceQuest] Below the chamber floor (feet " + FeetAboveChamberFloor().ToString("0.00") + "): back to the doorway.");
+                Move(ChamberEntry, Vector3.forward, FloorTop + 0.05f);
                 return;
             }
             // However you ended up out of it (far away), you're out of it.
