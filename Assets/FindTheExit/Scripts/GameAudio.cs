@@ -31,6 +31,8 @@ namespace FindTheExit
         [Tooltip("The abandoned department, the observation room, the Supervisor's office and the maintenance room.")]
         public AudioClip tensionMusic;
         public AudioClip endingMusic;
+        [Tooltip("Plays on the main menu (fades in after a second).")]
+        public AudioClip menuMusic;
 
         [Header("Ambience")]
         public AudioClip ventilation;
@@ -86,6 +88,13 @@ namespace FindTheExit
         float nextCreak;
         readonly List<Transform> pipes = new List<Transform>();
         Bounds abandonedArea;
+
+        /// <summary>While true the music and ambience fade out (a scene that brings its own sound).</summary>
+        public static bool Silenced;
+        /// <summary>Story sound: below 1, the music and ambience drop away (e.g. in the dark Supervisor's office).</summary>
+        public static float StoryDuck = 1f;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetSilenced() => Silenced = false;
 
         public static bool InCopy(Component c) => c != null && c.GetComponentInParent<LevelLoopCopy>() != null;
 
@@ -158,12 +167,15 @@ namespace FindTheExit
             volume01 = Mathf.Clamp01(volume01);
             PlayerPrefs.SetFloat("Volume." + group, volume01);
             if (I != null && I.mixer != null) I.mixer.SetFloat(group + "Volume", ToDecibels(volume01));
+            // Browsers may not apply mixer volumes: the master volume also goes straight to the listener there.
+            if (WebPlatform.Active && group == "Master") AudioListener.volume = volume01;
         }
 
         public static float GetVolume(string group) => PlayerPrefs.GetFloat("Volume." + group, 1f);
 
         void LoadVolumes()
         {
+            if (WebPlatform.Active) AudioListener.volume = GetVolume("Master");
             if (mixer == null) return;
             foreach (var g in new[] { "Master", "Music", "Ambience", "SFX", "Dialogue", "UI" })
                 if (PlayerPrefs.HasKey("Volume." + g)) mixer.SetFloat(g + "Volume", ToDecibels(GetVolume(g)));
@@ -355,14 +367,15 @@ namespace FindTheExit
             var wait = new WaitForSeconds(0.25f);
             while (true)
             {
-                if (EndingCutscene.Playing) SetMood(Mood.Ending);
+                if (Silenced) SetMood(Mood.None);
+                else if (EndingCutscene.Playing) SetMood(Mood.Ending);
                 else if (Apartment.Active) SetMood(Mood.Home);
                 else if (player != null)
                 {
                     var m = MoodAt(player.position);
                     if (m != Mood.None) SetMood(m);   // in between areas (or crossing the loop): keep what's playing
                 }
-                duck = Mathf.MoveTowards(duck, Dialogue.IsOpen ? duckWhileTalking : 1f, 0.25f * 1.5f);
+                duck = Mathf.MoveTowards(duck, (Dialogue.IsOpen ? duckWhileTalking : 1f) * StoryDuck, 0.25f * 1.5f);
                 Creaks();
                 yield return wait;
             }

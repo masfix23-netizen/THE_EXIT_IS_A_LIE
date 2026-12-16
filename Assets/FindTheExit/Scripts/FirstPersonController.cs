@@ -150,7 +150,7 @@ namespace FindTheExit
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || dotTexture == null || MainMenu.Showing) return;
+            if (Event.current.type != EventType.Repaint || dotTexture == null || MainMenu.Showing || FalseExitEnding.Playing || RealityCollapse.Playing || FreedomEnding.Playing || RealityEssenceQuest.Cinematic) return;
             float s = Mathf.Max(6f, Screen.height * dotSize);
             var prev = GUI.color;
             GUI.color = dotColor;

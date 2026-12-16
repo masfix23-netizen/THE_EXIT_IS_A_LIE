@@ -1,0 +1,5 @@
+<!-- Keeps the game's own code whole when Unity strips unused code (WebGL builds). GameReset finds the
+     [RuntimeInitializeOnLoadMethod] methods by reflection, and runtime-added components must survive. -->
+<linker>
+  <assembly fullname="Assembly-CSharp" preserve="all"/>
+</linker>

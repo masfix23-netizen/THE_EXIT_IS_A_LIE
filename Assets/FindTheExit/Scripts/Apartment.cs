@@ -122,7 +122,7 @@ namespace FindTheExit
             Dialogue.Say(bedLines);
             yield return new WaitUntil(() => !Dialogue.IsOpen);
 
-            if (bed != null) yield return LieDownAndHimComes(bed);
+            if (bed != null) yield return LieDown(bed);
             else yield return Fade(0f, 1f, 2.5f);
             eyelids = 0f;
             yield return new WaitForSeconds(2f);
@@ -171,10 +171,9 @@ namespace FindTheExit
         // ------------------------------------------------------------------ going to sleep
 
         /// <summary>
-        /// You lie down on the bed and your eyes slowly close. They open a crack: the Supervisor is standing in the
-        /// room, and he's slowly coming closer... but you're too tired, and your eyes close again. Black.
+        /// You lie down on the bed, and the screen slowly fades to black.
         /// </summary>
-        IEnumerator LieDownAndHimComes(Transform bed)
+        IEnumerator LieDown(Transform bed)
         {
             var b = WorldBounds(bed);
             Vector3 center = new Vector3(b.center.x, b.min.y, b.center.z);
@@ -222,76 +221,9 @@ namespace FindTheExit
             }
             pivot.SetPositionAndRotation(eye, lying);
 
-            // Drowsy: your eyes keep closing, you keep fighting it, then they stay shut.
-            yield return new WaitForSeconds(0.8f);
-            yield return Lids(0.5f, 1.8f);
-            yield return Lids(0.2f, 0.9f);
-            yield return Lids(0.75f, 2f);
-            yield return Lids(0.45f, 1.1f);
-            yield return Lids(1f, 1.6f);
-            yield return new WaitForSeconds(1.6f);
-
-            // Where he stands: on the open side of the bed, past your feet; then he comes up beside you.
-            float Floor(Vector3 p)
-            {
-                foreach (var h in Physics.RaycastAll(p + Vector3.up * 1.5f, Vector3.down, 3f, ~0, QueryTriggerInteraction.Ignore))
-                    if (!h.collider.transform.IsChildOf(bed) && h.collider.GetComponentInParent<FirstPersonController>() == null && h.normal.y > 0.7f)
-                        return h.point.y;
-                return b.min.y;
-            }
-            bool Clear(Vector3 p) => !Physics.CheckCapsule(p + Vector3.up * 0.4f, p + Vector3.up * 1.7f, 0.28f, ~0, QueryTriggerInteraction.Ignore);
-            float sideRoom = Mathf.Min(RoomPast(side, halfWidth), 1.2f);
-            float sideOff = halfWidth + Mathf.Clamp(sideRoom * 0.5f, 0.35f, 0.55f);
-            Vector3 end = center + toHead * (halfLength - 0.6f) + side * sideOff;
-            Vector3 start = end;
-            foreach (float back in new[] { 2.6f, 2.2f, 1.8f, 1.4f })
-            {
-                Vector3 s = center + toFeet * (halfLength - 0.6f) + toFeet * (back - 1.6f) + side * sideOff;
-                s.y = Floor(s);
-                if (Clear(s)) { start = s; break; }
-            }
-            if (start == end) start = center + toFeet * halfLength + side * sideOff;   // no room anywhere: right by the foot of the bed
-            start.y = Floor(start);
-            end.y = Floor(end);
-
-            var him = SupervisorFigure.Spawn(start, eye - start);
-            if (him == null) { yield return Fade(0f, 1f, 2f); yield break; }
-            him.Play("Idle", 0f);
-            him.lookAt = pivot;
-
-            // Your eyes open a crack. Someone is standing there, in the dark, looking at you.
-            yield return Lids(0.38f, 1.0f);
-            var approach = StartCoroutine(Approach(him, start, end, 0.28f));
-            Quaternion glance = Quaternion.Slerp(lying, Quaternion.LookRotation((him.HeadPosition - Vector3.up * 0.4f) - pivot.position, (toHead + Vector3.up).normalized), 0.2f);
-            for (float t = 0f; t < 1.4f; t += Time.deltaTime)
-            {
-                pivot.rotation = Quaternion.Slerp(pivot.rotation, glance, Time.deltaTime * 0.8f);
-                yield return null;
-            }
-            // ...but you're too tired to care. Your eyes keep closing while he comes closer, slowly.
-            yield return Lids(0.6f, 1.3f);
-            yield return Lids(0.45f, 0.9f);
-            yield return Lids(1f, 2.6f);
-            yield return new WaitForSeconds(1.5f);
-            StopCoroutine(approach);
-            yield return Fade(0f, 1f, 0.6f);
-            Destroy(him.gameObject);
-        }
-
-        /// <summary>He drifts slowly from start toward end (standing, not walking), facing you all the way.</summary>
-        IEnumerator Approach(SupervisorFigure him, Vector3 start, Vector3 end, float speed)
-        {
-            Vector3 pos = start;
-            while (him != null)
-            {
-                Vector3 to = end - pos;
-                to.y = 0f;
-                if (to.magnitude > 0.02f) pos += to.normalized * Mathf.Min(to.magnitude, speed * Time.deltaTime);
-                pos.y = Mathf.Lerp(pos.y, end.y, Time.deltaTime * 3f);
-                Vector3 face = pivot.position - pos;
-                him.Place(pos, face);
-                yield return null;
-            }
+            // A moment lying there, then everything slowly goes dark.
+            yield return new WaitForSeconds(1.2f);
+            yield return Fade(0f, 1f, 3f);
         }
 
         IEnumerator Lids(float to, float seconds)

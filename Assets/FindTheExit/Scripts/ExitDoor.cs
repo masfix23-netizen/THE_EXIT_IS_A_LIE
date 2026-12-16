@@ -71,6 +71,13 @@ namespace FindTheExit
         }
 
         bool isCopy;
+        public bool IsCopy => isCopy;
+
+        /// <summary>
+        /// When set, gets first say on E at a closed door (the real one, not the loop copy's). Return true to
+        /// take over (the door then does nothing by itself). Used by the white door at the end.
+        /// </summary>
+        public static System.Func<ExitDoor, bool> Intercept;
 
         void Awake()
         {
@@ -119,7 +126,8 @@ namespace FindTheExit
                 if (amount <= 0.001f && target == 0)
                 {
                     lookedAt = IsLookedAt();
-                    if (lookedAt && Input.GetKeyDown(GameSettings.Interact) && !Dialogue.IsOpen)
+                    if (lookedAt && Input.GetKeyDown(GameSettings.Interact) && !Dialogue.IsOpen &&
+                        !(Intercept != null && !isCopy && Intercept(this)))
                     {
                         string unlocked = IsLocked ? DoorLock.TryAll(this) : null;   // try what you're holding
                         if (IsLocked)

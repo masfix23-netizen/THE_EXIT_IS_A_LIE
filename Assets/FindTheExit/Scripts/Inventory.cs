@@ -31,6 +31,9 @@ namespace FindTheExit
 
         static readonly HashSet<string> taken = new HashSet<string>();
 
+        /// <summary>Forgets everything that was taken (a fresh game).</summary>
+        public static void ForgetAll() => taken.Clear();
+
         /// <summary>True once a pickup has been taken from its spot (so its twin in the loop copy hides too).</summary>
         public static bool IsTaken(string id) => !string.IsNullOrEmpty(id) && taken.Contains(id);
 
@@ -61,6 +64,17 @@ namespace FindTheExit
         // ------------------------------------------------------------------ queries
 
         public Pickup Held => held;
+        /// <summary>The copy of the held item in front of the camera (null when your hands are empty).</summary>
+        public Transform HeldView => heldView;
+
+        /// <summary>Puts something straight into your hand (whatever you were holding is put down first).</summary>
+        public void ForceGive(Pickup p)
+        {
+            if (p == null) return;
+            if (held != null) Drop();
+            p.enabled = true;
+            Take(p);
+        }
 
         /// <summary>Raised when the player picks something up (for the Supervisor's comments).</summary>
         public static event System.Action<Pickup> PickedUp;

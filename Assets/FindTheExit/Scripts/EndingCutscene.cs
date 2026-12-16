@@ -18,13 +18,12 @@ namespace FindTheExit
         public string endingNumber = "ENDING: 1/3";
         public string endingName = "The Perfect Employee";
         public string endingKind = "Bad Ending";
-        public string gameTitle = "EXIT IS A LIE";
+        public string gameTitle = "THE EXIT IS A LIE";
 
         /// <summary>The credits: a heading, then the names under it.</summary>
         public string[] credits =
         {
-            "#Code", "Nikita Ivanovs",
-            "#Unity", "Nikita Ivanovs",
+            "#Code and Unity", "Nikita Ivanovs",
             "#Concept Art, Dialogues, Character Designs", "Martyn Forbes",
             "#Map Layout, Models and Research", "Lewis Tanner",
             "#Sound Design", "Nikita Ivanovs",
@@ -52,6 +51,41 @@ namespace FindTheExit
             e.desk = desk;
             e.chair = chair;
             e.StartCoroutine(e.Run());
+        }
+
+        /// <summary>
+        /// Just the ending screen and the credits (the same as this ending's), for another ending: its number, name
+        /// and kind. White: a white screen with dark writing, credits included.
+        /// </summary>
+        public static void PlayCard(string number, string name, string kind, Color kindColor, bool white, bool music = true)
+        {
+            if (Playing) return;
+            if (music) { GameAudio.Silenced = false; GameAudio.PlayEndingMusic(); }
+            var e = new GameObject("Ending: " + name).AddComponent<EndingCutscene>();
+            e.endingNumber = number;
+            e.endingName = name;
+            e.endingKind = kind;
+            e.kindColor = kindColor;
+            e.white = white;
+            e.StartCoroutine(e.Card());
+        }
+
+        bool white;
+        Color kindColor = new Color(0.85f, 0.2f, 0.18f);
+        Color Back => white ? new Color(0.97f, 0.97f, 0.96f) : Color.black;
+        Color Ink => white ? new Color(0.1f, 0.1f, 0.12f) : Color.white;
+        Color Faint => white ? new Color(0.45f, 0.45f, 0.47f) : new Color(0.75f, 0.75f, 0.75f);
+
+        IEnumerator Card()
+        {
+            Playing = true;
+            FirstPersonController.InputBlocked = true;
+            fade = 1f;
+            titleTime = Time.time;
+            yield return new WaitForSeconds(4f);
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            showContinue = true;
         }
 
         IEnumerator Run()
@@ -188,7 +222,7 @@ namespace FindTheExit
             float s = Screen.height / 720f;
             var full = new Rect(0, 0, Screen.width, Screen.height);
 
-            if (fade > 0f) GUI.DrawTexture(full, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, fade), 0f, 0f);
+            if (fade > 0f) GUI.DrawTexture(full, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, new Color(Back.r, Back.g, Back.b, fade), 0f, 0f);
 
             if (caption != null)
             {
@@ -202,9 +236,9 @@ namespace FindTheExit
                 big.fontSize = Mathf.RoundToInt(26 * s);
                 mid.fontSize = Mathf.RoundToInt(48 * s);
                 small.fontSize = Mathf.RoundToInt(24 * s);
-                Label(new Rect(0, Screen.height * 0.32f, Screen.width, 40 * s), endingNumber, big, new Color(0.75f, 0.75f, 0.75f), Mathf.Clamp01(t / 1.2f));
-                Label(new Rect(0, Screen.height * 0.32f + 45 * s, Screen.width, 70 * s), endingName, mid, Color.white, Mathf.Clamp01((t - 1f) / 1.2f));
-                Label(new Rect(0, Screen.height * 0.32f + 120 * s, Screen.width, 40 * s), endingKind, small, new Color(0.85f, 0.2f, 0.18f), Mathf.Clamp01((t - 2.2f) / 1.2f));
+                Label(new Rect(0, Screen.height * 0.32f, Screen.width, 40 * s), endingNumber, big, Faint, Mathf.Clamp01(t / 1.2f));
+                Label(new Rect(0, Screen.height * 0.32f + 45 * s, Screen.width, 70 * s), endingName, mid, Ink, Mathf.Clamp01((t - 1f) / 1.2f));
+                Label(new Rect(0, Screen.height * 0.32f + 120 * s, Screen.width, 40 * s), endingKind, small, kindColor, Mathf.Clamp01((t - 2.2f) / 1.2f));
                 if (showContinue && Button(new Rect((Screen.width - 220 * s) / 2, Screen.height * 0.72f, 220 * s, 54 * s), "Continue", s))
                     creditsTime = Time.time;
             }
@@ -217,26 +251,28 @@ namespace FindTheExit
             heading.fontSize = Mathf.RoundToInt(20 * s);
             nameStyle.fontSize = Mathf.RoundToInt(36 * s);
             mid.fontSize = Mathf.RoundToInt(56 * s);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, Color.black, 0f, 0f);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, Back, 0f, 0f);
 
             float speed = 55f * s;
             float y = Screen.height - (Time.time - creditsTime) * speed;
-            Label(new Rect(0, y, Screen.width, 80 * s), gameTitle, mid, Color.white, 1f);
+            Label(new Rect(0, y, Screen.width, 80 * s), gameTitle, mid, Ink, 1f);
             y += 160 * s;
             foreach (var line in credits)
             {
                 bool isHeading = line.StartsWith("#");
                 if (isHeading) y += 40 * s;
                 Label(new Rect(0, y, Screen.width, 50 * s), isHeading ? line.Substring(1).ToUpper() : line, isHeading ? heading : nameStyle,
-                      isHeading ? new Color(0.6f, 0.6f, 0.62f) : Color.white, 1f);
+                      isHeading ? (white ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.6f, 0.6f, 0.62f)) : Ink, 1f);
                 y += isHeading ? 32 * s : 50 * s;
             }
             y += 140 * s;
             float thanksY = Mathf.Max(y, Screen.height * 0.42f);   // it stops in the middle of the screen
-            Label(new Rect(0, thanksY, Screen.width, 50 * s), "Thank you for playing.", nameStyle, new Color(0.9f, 0.9f, 0.85f), 1f);
+            Label(new Rect(0, thanksY, Screen.width, 50 * s), "Thank you for playing.", nameStyle, white ? new Color(0.2f, 0.2f, 0.22f) : new Color(0.9f, 0.9f, 0.85f), 1f);
             if (y <= Screen.height * 0.42f)
             {
-                if (Button(new Rect((Screen.width - 220 * s) / 2, thanksY + 90 * s, 220 * s, 54 * s), "Quit", s)) Quit();
+                float mx = WebPlatform.CanQuit ? Screen.width / 2f - 232 * s : (Screen.width - 220 * s) / 2f;
+                if (Button(new Rect(mx, thanksY + 90 * s, 220 * s, 54 * s), "Main Menu", s)) GameReset.ToMainMenu();
+                if (WebPlatform.CanQuit && Button(new Rect(Screen.width / 2f + 12 * s, thanksY + 90 * s, 220 * s, 54 * s), "Quit", s)) Quit();
             }
         }
 
@@ -252,24 +288,25 @@ namespace FindTheExit
         void Label(Rect r, string text, GUIStyle st, Color c, float alpha)
         {
             if (alpha <= 0f) return;
-            st.normal.textColor = new Color(c.r, c.g, c.b, alpha);
+            GameSettings.Paint(st, new Color(c.r, c.g, c.b, alpha));
             GUI.Label(r, text, st);
         }
 
         void Shadowed(Rect r, string text, GUIStyle st, float alpha)
         {
-            st.normal.textColor = new Color(0f, 0f, 0f, 0.6f * alpha);
+            GameSettings.Paint(st, new Color(0f, 0f, 0f, 0.6f * alpha));
             GUI.Label(new Rect(r.x + 2, r.y + 2, r.width, r.height), text, st);
-            st.normal.textColor = new Color(1f, 1f, 1f, alpha);
+            GameSettings.Paint(st, new Color(1f, 1f, 1f, alpha));
             GUI.Label(r, text, st);
         }
 
         bool Button(Rect r, string text, float s)
         {
             bool hover = r.Contains(Event.current.mousePosition);
-            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, hover ? new Color(0.9f, 0.9f, 0.88f) : new Color(0.75f, 0.75f, 0.73f), 0f, 8 * s);
+            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f,
+                            white ? (hover ? new Color(0.78f, 0.78f, 0.76f) : new Color(0.87f, 0.87f, 0.85f)) : (hover ? new Color(0.9f, 0.9f, 0.88f) : new Color(0.75f, 0.75f, 0.73f)), 0f, 8 * s);
             button.fontSize = Mathf.RoundToInt(24 * s);
-            button.normal.textColor = new Color(0.1f, 0.1f, 0.12f);
+            GameSettings.Paint(button, new Color(0.1f, 0.1f, 0.12f));
             GUI.Label(r, text, button);
             return GUI.Button(r, GUIContent.none, GUIStyle.none);
         }
@@ -286,6 +323,7 @@ namespace FindTheExit
             nameStyle = Make(FontStyle.Bold, TextAnchor.MiddleCenter);
             captionStyle = Make(FontStyle.Bold, TextAnchor.MiddleLeft);
             button = Make(FontStyle.Bold, TextAnchor.MiddleCenter);
+            foreach (var st in new[] { big, mid, small, heading, nameStyle, captionStyle, button }) GameSettings.Steady(st);
         }
     }
 }

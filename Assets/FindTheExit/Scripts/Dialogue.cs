@@ -11,6 +11,8 @@ namespace FindTheExit
 
         /// <summary>While true (e.g. while you're typing on a keypad) nothing is said: lines wait and play afterwards.</summary>
         public static bool Paused = false;
+        /// <summary>While true E doesn't skip lines (a cutscene times them itself).</summary>
+        public static bool NoSkip = false;
         static readonly Queue<(string[] lines, string who, bool entity)> held = new Queue<(string[], string, bool)>();
 
         public float lettersPerSecond = 40f;
@@ -21,6 +23,16 @@ namespace FindTheExit
         float holdFor;       // seconds to wait before typing starts (after the Supervisor's chime)
 
         static Dialogue instance;
+
+        /// <summary>Back to how it is when the game starts.</summary>
+        public static void ResetAll()
+        {
+            otherDialogueOn = true;
+            Paused = false;
+            NoSkip = false;
+            held.Clear();
+            instance = null;
+        }
 
         Queue<string> lines = new Queue<string>();
         string speaker = "";
@@ -145,7 +157,7 @@ namespace FindTheExit
                 lettersPlayed = count;
             }
 
-            if (Input.GetKeyDown(GameSettings.Interact) && !MainMenu.Showing && Time.frameCount != openedFrame)
+            if (!NoSkip && Input.GetKeyDown(GameSettings.Interact) && !MainMenu.Showing && Time.frameCount != openedFrame)
             {
                 if (lettersShown < currentLine.Length)
                 {

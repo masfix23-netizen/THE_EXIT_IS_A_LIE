@@ -10,8 +10,8 @@ namespace FindTheExit
     /// the door for you himself and invites you in (none of his usual "leave my office" lines).
     ///
     /// While you're on that path, he's there in person: sitting in his own chair behind the desk, waiting, his head
-    /// following you around the room. His office is darker than the rest. When you sit down the lights flicker and go
-    /// out, so you can't quite make him out; when the review is over they flicker back.
+    /// following you around the room. His office is dark, lit only by a beam on his desk (<see cref="SupervisorOfficeLights"/>),
+    /// so you can't quite make him out; when the review is over the lights flicker on.
     /// Fail the review and he tells you to try again on the next loop, and vanishes (he's back next loop).
     /// Reject his offer and he vanishes for good.
     ///
@@ -56,10 +56,6 @@ namespace FindTheExit
         public float welcomeDistance = 8f;
         [Tooltip("His own chair, behind the desk (found by itself if empty).")]
         public Transform bossChair;
-        [Tooltip("How bright his office is, all the time (1 = as built).")]
-        [Range(0.1f, 1f)] public float officeBrightness = 0.6f;
-        [Tooltip("How bright his office stays once you sit down for the review (1 = no change).")]
-        [Range(0.02f, 1f)] public float reviewBrightness = 0.08f;
 
         [Header("The ending")]
         [Tooltip("The desk and chair you work at forever, if you accept.")]
@@ -116,9 +112,10 @@ namespace FindTheExit
             "Your performance is... adequate. Adequate is not what I'm looking for.",
             "Back to work, employee."
         };
-        [TextArea] public string[] tryNextLoopLines =
+        [Tooltip("After a failed review, before he vanishes.")]
+        [TextArea] public string[] comeBackLines =
         {
-            "Come back on the next loop and we'll try this again.",
+            "If you want a better score, come back next loop and we'll try again.",
             "I'm a patient man, employee. I have all the time in the world. So do you."
         };
         [TextArea] public string[] welcomeBackLines =
@@ -165,11 +162,6 @@ namespace FindTheExit
         Vector3 pivotRest;
         SupervisorFigure boss;
         bool bossTried;
-        readonly Dictionary<Light, float> lightsBefore = new Dictionary<Light, float>();
-        float ambientBefore;
-        Color ambientColorBefore, skyBefore, equatorBefore, groundBefore;
-        bool dimmed;
-        readonly Dictionary<Light, Color> colorsBefore = new Dictionary<Light, Color>();
         int attempts;
 
         void Awake() => Instance = this;
@@ -185,17 +177,6 @@ namespace FindTheExit
             nagged = false;
         }
 
-        /// <summary>His office is a little darker than everywhere else (the loop copy's too).</summary>
-        void DarkenOffices()
-        {
-            if (officeBrightness >= 0.999f) return;
-            foreach (var t in FindObjectsOfType<Transform>(true))
-            {
-                if (t.name != "Supervisor's Office") continue;
-                foreach (var l in t.GetComponentsInChildren<Light>(true)) l.intensity *= officeBrightness;
-            }
-        }
-
         void Start()
         {
             fpc = FindObjectOfType<FirstPersonController>();
@@ -209,7 +190,6 @@ namespace FindTheExit
                 foreach (var s in seats)
                     if (s != null && s.GetComponent<ReviewChair>() == null) s.gameObject.AddComponent<ReviewChair>();
             if (bossChair == null) bossChair = FindBossChair();
-            DarkenOffices();
         }
 
         /// <summary>His chair: the big one nearest his desk that isn't one of the visitor chairs.</summary>
@@ -243,69 +223,25 @@ namespace FindTheExit
         }
 
         /// <summary>
-        /// The lights flicker and go out while you sit in front of him (on), or flicker back to normal (off).
-        /// If bossLeaves, he's gone when they come back on.
+        /// While you sit in front of him the desk beam stutters (the room is already dark). Afterwards (off) the
+        /// office lights flicker back on; if bossLeaves, he's gone when they do.
         /// </summary>
         IEnumerator Dim(bool on, bool bossLeaves = false)
         {
-            if (on == dimmed)
-            {
-                if (!on && bossLeaves) SendBossAway();
-                yield break;
-            }
-            dimmed = on;
+            var lights = SupervisorOfficeLights.Instance;
             if (on)
             {
-                lightsBefore.Clear();
-                colorsBefore.Clear();
-                if (office != null)
-                    foreach (var l in office.GetComponentsInChildren<Light>()) { lightsBefore[l] = l.intensity; colorsBefore[l] = l.color; }
-                ambientBefore = RenderSettings.ambientIntensity;
-                ambientColorBefore = RenderSettings.ambientLight;
-                skyBefore = RenderSettings.ambientSkyColor;
-                equatorBefore = RenderSettings.ambientEquatorColor;
-                groundBefore = RenderSettings.ambientGroundColor;
-
-                // Flicker, flicker... out.
-                float[] steps = { 0.15f, 1f, 0.05f, 0.9f, 0.3f, 1f, 0.02f, 0.6f, 0.02f };
-                float[] times = { 0.08f, 0.12f, 0.1f, 0.25f, 0.07f, 0.4f, 0.12f, 0.08f, 0.5f };
-                for (int i = 0; i < steps.Length; i++) { SetLight(steps[i]); yield return new WaitForSeconds(times[i]); }
-                for (float t = 0f; t < 1f; t += Time.deltaTime / 1.2f)
-                {
-                    SetLight(Mathf.Lerp(0.02f, reviewBrightness, t));
-                    yield return null;
-                }
-                SetLight(reviewBrightness);
+                if (lights != null) yield return lights.ReviewFlicker();
+                yield break;
             }
-            else
-            {
-                // Dark for a moment (that's when he goes, if he's going)... then the lights stutter back on.
-                SetLight(0f);
-                yield return new WaitForSeconds(0.6f);
-                if (bossLeaves) SendBossAway();
-                foreach (var kv in colorsBefore) if (kv.Key != null) kv.Key.color = kv.Value;   // normal colour again
-                float[] steps = { 0.6f, 0.05f, 1f, 0.2f, 1f };
-                float[] times = { 0.1f, 0.15f, 0.08f, 0.1f, 0f };
-                for (int i = 0; i < steps.Length; i++) { SetLight(steps[i]); if (times[i] > 0f) yield return new WaitForSeconds(times[i]); }
-            }
+            if (lights != null) yield return lights.FlickerOn(bossLeaves ? (System.Action)SendBossAway : null);
+            else if (bossLeaves) SendBossAway();
         }
 
         void SendBossAway()
         {
             if (boss != null) Destroy(boss.gameObject);
             boss = null;
-        }
-
-        void SetLight(float k)
-        {
-            foreach (var kv in lightsBefore)
-                if (kv.Key != null) kv.Key.intensity = kv.Value * k;
-            float a = Mathf.Lerp(0.2f, 1f, k);   // the rest of the world dims less
-            RenderSettings.ambientIntensity = ambientBefore * a;
-            RenderSettings.ambientLight = ambientColorBefore * a;
-            RenderSettings.ambientSkyColor = skyBefore * a;
-            RenderSettings.ambientEquatorColor = equatorBefore * a;
-            RenderSettings.ambientGroundColor = groundBefore * a;
         }
 
         /// <summary>Did you do everything he asked, and answer him honestly?</summary>
@@ -410,7 +346,7 @@ namespace FindTheExit
             {
                 Supervisor(anger >= 2 ? angryLines : failLines);
                 yield return Quiet();
-                Supervisor(tryNextLoopLines);
+                Supervisor(comeBackLines);
                 yield return Quiet();
                 // This try doesn't count: next loop, you start the review again from where you were.
                 if (reviewTrust != 0) PrintAndPhoneTask.AddTrust(-reviewTrust);
@@ -448,15 +384,11 @@ namespace FindTheExit
             }
         }
 
-        /// <summary>His office lights go red when he turns on you.</summary>
+        /// <summary>The beam on his desk goes red when he turns on you.</summary>
         void TurnRed()
         {
-            if (office == null) return;
-            foreach (var l in office.GetComponentsInChildren<Light>())
-            {
-                l.color = new Color(1f, 0.15f, 0.1f);
-                l.intensity *= 2.5f;   // (the lights are down for the review: this makes them a dim red glow)
-            }
+            var lights = SupervisorOfficeLights.Instance;
+            if (lights != null) lights.Tint(new Color(1f, 0.15f, 0.1f));
         }
 
         void StandUp(bool bossLeaves = false)

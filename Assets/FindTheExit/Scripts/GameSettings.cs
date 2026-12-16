@@ -125,6 +125,19 @@ namespace FindTheExit
         /// The "press this key" prompt under the crosshair: the E key picture while Interact is E, otherwise a
         /// key cap with the key's name on it.
         /// </summary>
+        /// <summary>Sets a style's text colour for every state (so it doesn't change when the mouse is over it).</summary>
+        public static void Paint(GUIStyle st, Color c)
+        {
+            foreach (var state in new[] { st.normal, st.hover, st.active, st.focused, st.onNormal, st.onHover, st.onActive, st.onFocused })
+            {
+                state.textColor = c;
+                state.background = null;
+            }
+        }
+
+        /// <summary>Makes a style look the same in every state (no hover colour or background).</summary>
+        public static void Steady(GUIStyle st) => Paint(st, st.normal.textColor);
+
         public static void DrawKeyPrompt(Rect r, Texture2D eIcon)
         {
             if (Interact == KeyCode.E && eIcon != null)

@@ -109,19 +109,17 @@ namespace FindTheExit
 
         IEnumerator PlayIntro()
         {
+            // Straight to it: the welcome, the controls, then the doors.
+            showControls = true;
             Dialogue.EntitySay(welcomeLines);
             yield return new WaitUntil(() => !Dialogue.IsOpen);
 
-            yield return new WaitForSeconds(silenceTime);
-
-            Dialogue.EntitySay(salaryLines);
+            yield return new WaitForSeconds(2f);
+            Dialogue.EntitySay(doorLines);
             yield return new WaitUntil(() => !Dialogue.IsOpen);
 
-            showControls = true;
-            yield return new WaitForSeconds(practiceTime);
-
+            yield return new WaitForSeconds(6f);
             showControls = false;
-            Dialogue.EntitySay(doorLines);
         }
 
         void OnEnable()

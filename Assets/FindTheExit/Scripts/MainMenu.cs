@@ -14,7 +14,7 @@ namespace FindTheExit
     /// </summary>
     public class MainMenu : MonoBehaviour
     {
-        public const string Title = "EXIT IS A LIE";
+        public const string Title = "THE EXIT IS A LIE";
         public const string Tagline = "Another day at the office.";
 
         enum Mode { Main, Settings, Pause, Hidden }
@@ -41,6 +41,8 @@ namespace FindTheExit
         Transform bulbPivot;
         TextMesh exitSign;
         float bulbBase, lampBase, exitBase;
+        AudioSource music;
+        const float MusicVolume = 0.55f;
 
         // What we changed and put back
         readonly List<Light> sunsOff = new List<Light>();
@@ -75,11 +77,58 @@ namespace FindTheExit
             Cursor.visible = true;
             BuildSet();
             StartCoroutine(FadeTo(0f, 1.5f, 1f));
+            StartCoroutine(MenuMusic());
+        }
+
+        /// <summary>The menu music: a second of silence, then it slowly fades in.</summary>
+        IEnumerator MenuMusic()
+        {
+            var clip = GameAudio.I != null ? GameAudio.I.menuMusic : null;
+            if (clip == null) yield break;
+            music = gameObject.AddComponent<AudioSource>();
+            music.clip = clip;
+            music.loop = true;
+            music.spatialBlend = 0f;
+            music.volume = 0f;
+            music.ignoreListenerPause = true;
+            music.playOnAwake = false;
+            GameAudio.Route(music, GameAudio.Channel.Music);
+            // A browser won't play any sound until the player has clicked or pressed something on the page.
+            if (WebPlatform.Active)
+            {
+                waitingForClick = true;
+                while (!(Input.anyKeyDown || Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1))) yield return null;
+                waitingForClick = false;
+            }
+            yield return new WaitForSecondsRealtime(1f);
+            if (!atStart || leaving) yield break;
+            music.Play();
+            for (float t = 0f; t < 1f && !leaving; t += Time.unscaledDeltaTime / 6f)
+            {
+                music.volume = MusicVolume * t * t;
+                yield return null;
+            }
+            if (!leaving) music.volume = MusicVolume;
+        }
+
+        IEnumerator FadeMusicOut(float seconds)
+        {
+            if (music == null) yield break;
+            float v = music.volume;
+            for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / seconds)
+            {
+                music.volume = v * (1f - t);
+                yield return null;
+            }
+            music.Stop();
+            Destroy(music);
+            music = null;
         }
 
         IEnumerator Play()
         {
             leaving = true;
+            StartCoroutine(FadeMusicOut(1.6f));
             yield return FadeTo(1f, 0.9f);
             TearDownSet();
             mode = Mode.Hidden;
@@ -128,14 +177,22 @@ namespace FindTheExit
 #endif
         }
 
+        bool waitingForClick, hadLock;
+
         void Update()
         {
-            if (Input.GetKeyDown(KeyCode.Escape) && rebinding == null)
+            if (rebinding == null)
             {
-                if (mode == Mode.Settings) mode = settingsReturn;
-                else if (mode == Mode.Pause) Resume();
-                else if (mode == Mode.Hidden && !FirstPersonController.InputBlocked && !EndingCutscene.Playing) Pause();
+                // Escape always backs out of Settings. Pausing: Escape on Windows; P or Tab in the browser, where Escape
+                // belongs to the browser (it lets go of the mouse, and that pauses the game too: see below).
+                if (Input.GetKeyDown(KeyCode.Escape) && mode == Mode.Settings) mode = settingsReturn;
+                else if (WebPlatform.PauseKeyDown)
+                {
+                    if (mode == Mode.Pause) Resume();
+                    else if (mode == Mode.Hidden && !FirstPersonController.InputBlocked && !EndingCutscene.Playing) Pause();
+                }
             }
+            if (WebPlatform.Active) BrowserMouse();
             if (set != null) AnimateSet();
             if (Showing && !leaving)
             {
@@ -145,6 +202,27 @@ namespace FindTheExit
                 FirstPersonController.InputBlocked = true;
                 if (Time.timeScale != 0f) Time.timeScale = 0f;
             }
+        }
+
+        bool Playing => mode == Mode.Hidden && !atStart && !leaving && !FirstPersonController.InputBlocked && !EndingCutscene.Playing && Time.timeScale > 0f;
+
+        /// <summary>
+        /// In the browser, the mouse is let go whenever the player presses Escape (or switches away). If that happens while
+        /// walking about, the game pauses, so the two never fight; clicking Resume (then in the game) takes the mouse back.
+        /// </summary>
+        void BrowserMouse()
+        {
+            bool locked = Cursor.lockState == CursorLockMode.Locked;
+            if (Playing && hadLock && !locked) Pause();
+            hadLock = locked && Playing;
+        }
+
+        void OnApplicationFocus(bool focused)
+        {
+            if (!WebPlatform.Active) return;
+            // A browser tab in the background barely runs: pause the game rather than let it drift, and hush the menu music.
+            if (!focused && Playing) Pause();
+            if (music != null && atStart) { if (focused) music.UnPause(); else music.Pause(); }
         }
 
         IEnumerator FadeTo(float to, float seconds, float delay = 0f)
@@ -434,7 +512,13 @@ namespace FindTheExit
             y += 150 * s;
             if (Button(new Rect(x, y, 260 * s, 50 * s), "Play", s)) StartCoroutine(Play());
             if (Button(new Rect(x, y + 62 * s, 260 * s, 50 * s), "Settings", s)) { settingsReturn = Mode.Main; mode = Mode.Settings; }
-            if (Button(new Rect(x, y + 124 * s, 260 * s, 50 * s), "Exit", s)) Quit();
+            if (WebPlatform.CanQuit && Button(new Rect(x, y + 124 * s, 260 * s, 50 * s), "Exit", s)) Quit();
+            if (waitingForClick)
+            {
+                taglineStyle.fontSize = Mathf.RoundToInt(16 * s);
+                Shadowed(new Rect(x + 4 * s, Screen.height - 60 * s, Screen.width, 30 * s), "Click anywhere to turn on sound", taglineStyle,
+                         new Color(0.6f, 0.6f, 0.58f, 0.5f + 0.4f * Mathf.Sin(Time.unscaledTime * 3f)));
+            }
         }
 
         void PausePage(float s)
@@ -445,7 +529,18 @@ namespace FindTheExit
             Shadowed(new Rect(0, y - 70 * s, Screen.width, 60 * s), "PAUSED", c, new Color(0.92f, 0.9f, 0.84f));
             if (Button(new Rect(x, y, 260 * s, 50 * s), "Resume", s)) Resume();
             if (Button(new Rect(x, y + 62 * s, 260 * s, 50 * s), "Settings", s)) { settingsReturn = Mode.Pause; mode = Mode.Settings; }
-            if (Button(new Rect(x, y + 124 * s, 260 * s, 50 * s), "Exit game", s)) Quit();
+            if (WebPlatform.CanQuit)
+            {
+                if (Button(new Rect(x, y + 124 * s, 260 * s, 50 * s), "Exit game", s)) Quit();
+            }
+            else
+            {
+                // The browser can't close the game: back to the main menu instead.
+                if (Button(new Rect(x, y + 124 * s, 260 * s, 50 * s), "Main Menu", s)) GameReset.ToMainMenu();
+                taglineStyle.fontSize = Mathf.RoundToInt(15 * s);
+                var hint = new GUIStyle(taglineStyle) { alignment = TextAnchor.MiddleCenter };
+                Shadowed(new Rect(0, y + 190 * s, Screen.width, 26 * s), "P or Tab pauses. After Resume, click in the game to look around.", hint, new Color(0.6f, 0.6f, 0.58f));
+            }
         }
 
         void SettingsPage(float s)
@@ -456,13 +551,13 @@ namespace FindTheExit
             float x = box.x + 28 * s, y = box.y + 20 * s, inner = box.width - 56 * s;
 
             headingStyle.fontSize = Mathf.RoundToInt(30 * s);
-            headingStyle.normal.textColor = new Color(0.92f, 0.9f, 0.84f);
+            GameSettings.Paint(headingStyle, new Color(0.92f, 0.9f, 0.84f));
             GUI.Label(new Rect(x, y, inner, 40 * s), "SETTINGS", headingStyle);
             y += 56 * s;
 
             // Mouse sensitivity
             labelStyle.fontSize = Mathf.RoundToInt(18 * s);
-            labelStyle.normal.textColor = new Color(0.85f, 0.84f, 0.8f);
+            GameSettings.Paint(labelStyle, new Color(0.85f, 0.84f, 0.8f));
             float sens = GameSettings.MouseSensitivity;
             GUI.Label(new Rect(x, y, inner, 26 * s), "Mouse sensitivity", labelStyle);
             GUI.Label(new Rect(x + inner - 60 * s, y, 60 * s, 26 * s), sens.ToString("0.0"), labelStyle);
@@ -486,7 +581,7 @@ namespace FindTheExit
                 y += row;
             }
             smallStyle.fontSize = Mathf.RoundToInt(13 * s);
-            smallStyle.normal.textColor = new Color(0.55f, 0.55f, 0.53f);
+            GameSettings.Paint(smallStyle, new Color(0.55f, 0.55f, 0.53f));
             GUI.Label(new Rect(x, y, inner, 22 * s), rebinding != null ? "Press the new key (Esc to cancel)." : "Click a key to change it. Esc pauses the game.", smallStyle);
             y += 32 * s;
 
@@ -511,11 +606,14 @@ namespace FindTheExit
             bool hover = r.Contains(Event.current.mousePosition);
             if (Event.current.type == EventType.Repaint)
             {
-                var bg = highlighted ? new Color(0.75f, 0.2f, 0.18f, 0.9f) : hover ? new Color(0.9f, 0.88f, 0.82f, 0.95f) : new Color(0.15f, 0.15f, 0.16f, 0.82f);
+                // Under the mouse the box lightens a touch and a red bar shows; the text itself never changes.
+                var bg = highlighted ? new Color(0.75f, 0.2f, 0.18f, 0.9f) : hover ? new Color(0.25f, 0.24f, 0.24f, 0.92f) : new Color(0.15f, 0.15f, 0.16f, 0.82f);
                 GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, bg, 0f, 6 * s);
+                if (hover && !highlighted)
+                    GUI.DrawTexture(new Rect(r.x, r.y + 6 * s, 4 * s, r.height - 12 * s), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, new Color(0.78f, 0.2f, 0.17f, 1f), 0f, 0f);
                 buttonStyle.fontSize = Mathf.RoundToInt((centred ? 17 : 22) * s);
                 buttonStyle.alignment = centred ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
-                buttonStyle.normal.textColor = hover && !highlighted ? new Color(0.08f, 0.08f, 0.1f) : new Color(0.92f, 0.9f, 0.84f);
+                GameSettings.Paint(buttonStyle, new Color(0.92f, 0.9f, 0.84f));
                 GUI.Label(centred ? r : new Rect(r.x + 18 * s, r.y, r.width - 18 * s, r.height), text, buttonStyle);
             }
             return GUI.Button(r, GUIContent.none, GUIStyle.none);
@@ -523,9 +621,9 @@ namespace FindTheExit
 
         static void Shadowed(Rect r, string text, GUIStyle st, Color c)
         {
-            st.normal.textColor = new Color(0f, 0f, 0f, 0.6f);
+            GameSettings.Paint(st, new Color(0f, 0f, 0f, 0.6f));
             GUI.Label(new Rect(r.x + 3, r.y + 3, r.width, r.height), text, st);
-            st.normal.textColor = c;
+            GameSettings.Paint(st, c);
             GUI.Label(r, text, st);
         }
     }

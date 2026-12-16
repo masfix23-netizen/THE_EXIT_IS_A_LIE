@@ -170,6 +170,7 @@ namespace FindTheExit
             if (!ready || !exitDoor.IsClosed) return;
 
             Vector3 toPlayer = player.position - exitDoor.ClosedCenter;
+            if (Mathf.Abs(toPlayer.y) > 6f) return;   // somewhere else entirely (far below the level)
             toPlayer.y = 0f;
             if (Vector3.Dot(toPlayer, outward) > 0.15f && toPlayer.magnitude < range)
             {

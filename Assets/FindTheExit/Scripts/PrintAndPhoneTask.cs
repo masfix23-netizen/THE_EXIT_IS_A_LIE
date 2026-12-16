@@ -36,8 +36,8 @@ namespace FindTheExit
         public int fallbackLoop = 5;
         [Tooltip("Seconds the phone rings before he tells you off for ignoring it.")]
         public float phonePatience = 90f;
-        [Tooltip("Once the private offices are open, the phone rings after this many seconds even if you haven't pulled the lever.")]
-        public float leverGrace = 10f;
+        [Tooltip("The phone rings once you've pulled the lever, or spent this many seconds in the private offices.")]
+        public float privateOfficeSeconds = 15f;
 
         [TextArea] public string[] askLines =
         {
@@ -142,24 +142,46 @@ namespace FindTheExit
         /// <summary>Called by the printer when the last page is out.</summary>
         public void PrintingDone()
         {
-            if (state == State.Printing) StartCoroutine(PhoneRings());
+            if (state == State.Printing) StartCoroutine(PhoneRings(true));
         }
 
-        IEnumerator PhoneRings()
+        /// <summary>Seconds you've spent inside the private offices (all game).</summary>
+        float inPrivateOffices;
+        System.Collections.Generic.List<Bounds> privateFloors;
+        FirstPersonController you;
+
+        /// <summary>The phone's cue: the lever's been pulled, or you've been in the private offices a while.</summary>
+        bool TimeToRing => Lever.IsPulled || inPrivateOffices >= privateOfficeSeconds;
+
+        void TrackPrivateOffices()
+        {
+            if (privateFloors == null)
+            {
+                privateFloors = new System.Collections.Generic.List<Bounds>();
+                var loop = FindObjectOfType<LevelLoop>();
+                var root = loop != null && loop.level != null ? loop.level.Find("Private Offices") : null;
+                if (root != null) privateFloors = AreaTalk.FloorBounds(root, "");
+            }
+            if (you == null) you = FindObjectOfType<FirstPersonController>();
+            if (you == null || FirstPersonController.InputBlocked) return;
+            var fpc = you;
+            foreach (var b in privateFloors)
+                if (b.Contains(fpc.transform.position)) { inPrivateOffices += Time.deltaTime; return; }
+        }
+
+        IEnumerator PhoneRings(bool printed)
         {
             state = State.PhoneRinging;
-            Trust += 1;
-            yield return Quiet();
-            Supervisor(printedLines);
-            yield return Quiet();
-            // The phone rings once the lever in Nick's office has been pulled (straight away if it already has), or once
-            // the private offices have been open a little while and you've left the lever alone.
-            float openFor = 0f;
-            while (!Lever.IsPulled && openFor < leverGrace)
+            if (printed)
             {
-                if (PrivateOfficesOpen()) openFor += Time.deltaTime;
-                yield return null;
+                Trust += 1;
+                yield return Quiet();
+                Supervisor(printedLines);
+                yield return Quiet();
             }
+            // The phone rings once the lever has been pulled (straight away if it already has), or once you've been
+            // in the private offices for a while.
+            while (!TimeToRing) yield return null;
             yield return new WaitForSeconds(1.5f);
             yield return Quiet();
             if (phone != null) phone.StartRinging();
@@ -170,6 +192,9 @@ namespace FindTheExit
 
         void Update()
         {
+            TrackPrivateOffices();
+            // The cue can come before the printing's done: the phone rings anyway.
+            if ((state == State.Waiting || state == State.Printing) && TimeToRing) StartCoroutine(PhoneRings(false));
             if (state != State.PhoneRinging || phone == null || !phone.Ringing || Dialogue.IsOpen) return;
             ringTimer += Time.deltaTime;
             if (!nagged && ringTimer > phonePatience)

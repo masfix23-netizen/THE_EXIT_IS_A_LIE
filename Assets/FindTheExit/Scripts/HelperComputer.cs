@@ -76,7 +76,14 @@ namespace FindTheExit
         /// <summary>True while you're talking to The Interloper (the Supervisor doesn't know, so he keeps quiet).</summary>
         public static bool Chatting { get; private set; }
         /// <summary>It only comes on once the phone call is over (straight away if there's no phone job).</summary>
-        static bool Online => PrintAndPhoneTask.Instance == null || PrintAndPhoneTask.Instance.CallOver;
+        static bool Online => !PoweredOff && (PrintAndPhoneTask.Instance == null || PrintAndPhoneTask.Instance.CallOver);
+
+        /// <summary>Switched off (when you take the Master Key the power to it dies; it's back on next loop).</summary>
+        public static bool PoweredOff { get; set; }
+        /// <summary>You've talked to The Interloper at least once.</summary>
+        public static bool Met => metInterloper;
+        /// <summary>The computer is on and hasn't been reported: The Interloper can get a message to you.</summary>
+        public static bool Available => Online && !Reported;
 
         /// <summary>You've reported it: the screen is off for good.</summary>
         public static bool Reported { get; private set; }
@@ -89,7 +96,7 @@ namespace FindTheExit
         static int askedOnLoop = -1;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Chatting = false; Reported = false; metInterloper = false; unlocked = 0; seen = 0; askedOnLoop = -1; }
+        static void ResetStatics() { Chatting = false; Reported = false; PoweredOff = false; metInterloper = false; unlocked = 0; seen = 0; askedOnLoop = -1; }
 
         static bool AskedThisLoop => askedOnLoop == LevelLoop.LoopNumber;
         bool HasNews => !metInterloper || (unlocked > seen && !AskedThisLoop);
@@ -145,6 +152,7 @@ namespace FindTheExit
         {
             if (busy) return;
             if (Reported) { Dialogue.Say("The screen's dead. Whoever that was, they're gone."); return; }
+            if (PoweredOff) { Dialogue.Say("It won't turn on. The screen stays black."); return; }
             if (!Online) { Dialogue.Say("An old computer. It's switched off."); return; }
             StartCoroutine(Talk());
         }
@@ -154,6 +162,41 @@ namespace FindTheExit
             busy = true;
             Chatting = true;
             GameAudio.Notification(transform.position);   // a new message from The Interloper
+
+            // Something important (the Reality Essence): that's all he says this time.
+            var urgent = RealityEssenceQuest.TakeUrgentMessage();
+            if (urgent != null)
+            {
+                metInterloper = true;
+                Interloper(urgent);
+                yield return Quiet();
+                Chatting = false;
+                busy = false;
+                yield break;
+            }
+
+            // You've got the Reality Essence: no more questions. Only what to do with it, or goodbye.
+            if (RealityEssenceQuest.HoldingEssenceStep)
+            {
+                metInterloper = true;
+                if (RealityEssenceQuest.Current == RealityEssenceQuest.Step.Instructed) Interloper(new[] { "You're still here? The door. Go." });
+                while (true)
+                {
+                    yield return Quiet();
+                    int choice = -1;
+                    Choice.Ask("Ask The Interloper...", new[] { "What do I do with the Reality Essence?", "Goodbye." }, p => choice = p);
+                    yield return new WaitUntil(() => choice >= 0);
+                    if (choice == 1) { Interloper(byeLines); break; }
+                    Interloper(RealityEssenceQuest.TakeInstructions());
+                    yield return Quiet();
+                    RealityEssenceQuest.AfterInstructions();
+                }
+                yield return Quiet();
+                Chatting = false;
+                busy = false;
+                yield break;
+            }
+
             Interloper(metInterloper ? againLines : introductionLines);
             metInterloper = true;
 
@@ -163,9 +206,13 @@ namespace FindTheExit
             while (true)
             {
                 yield return Quiet();
-                int count = Mathf.Clamp(unlocked, 0, hints.Length);
+                // Only the questions that still matter: nothing about what you've already found or opened.
+                var open = new System.Collections.Generic.List<int>();
+                for (int i = 0; i < Mathf.Clamp(unlocked, 0, hints.Length); i++)
+                    if (!HintDone(hints[i].question)) open.Add(i);
+                int count = open.Count;
                 var options = new string[count + 2];
-                for (int i = 0; i < count; i++) options[i] = hints[i].question;
+                for (int i = 0; i < count; i++) options[i] = hints[open[i]].question;
                 options[count] = "Report this computer to the Supervisor.";
                 options[count + 1] = "Goodbye.";
                 int picked = -1;
@@ -177,7 +224,7 @@ namespace FindTheExit
                 {
                     if (AskedThisLoop) { Interloper(onceALoopLines); continue; }
                     askedOnLoop = LevelLoop.LoopNumber;
-                    Interloper(hints[picked].answer);
+                    Interloper(hints[open[picked]].answer);
                     continue;
                 }
                 if (picked == count + 1) { Interloper(byeLines); break; }
@@ -207,10 +254,11 @@ namespace FindTheExit
 
             // An unread message: it pings now and then while you're close enough to hear it.
             var cam = Camera.main;
-            if (Online && HasNews && !Reported && !IsCopy && cam != null && Time.time >= nextPing &&
-                Vector3.Distance(cam.transform.position, transform.position) < 9f)
+            bool urgent = RealityEssenceQuest.HasUrgentMessage;
+            if (Online && (HasNews || urgent) && !Reported && !IsCopy && cam != null && Time.time >= nextPing &&
+                Vector3.Distance(cam.transform.position, transform.position) < (urgent ? 14f : 9f))
             {
-                nextPing = Time.time + Random.Range(20f, 30f);
+                nextPing = Time.time + (urgent ? Random.Range(9f, 12f) : Random.Range(20f, 30f));
                 GameAudio.Notification(transform.position);
             }
 
@@ -219,18 +267,84 @@ namespace FindTheExit
             float level;
             bool off = Reported || !Online;
             if (off) level = 0f;
+            else if (urgent) level = 0.55f + 0.45f * Mathf.Sin(Time.time * 2.2f);   // a slow, steady pulse
             else if (HasNews) level = Mathf.Repeat(Time.time, 0.9f) < 0.45f ? 1f : 0.15f;
             else level = 0.6f + 0.25f * Mathf.Sin(Time.time * 2f);
 
-            Color c = off ? new Color(0.02f, 0.02f, 0.02f) : Color.Lerp(new Color(0.02f, 0.08f, 0.03f), green, level);
+            Color c = off ? new Color(0.02f, 0.02f, 0.02f) : Color.Lerp(new Color(0.02f, 0.08f, 0.03f), urgent ? new Color(0.75f, 1f, 0.95f) : green, level);
             screen.GetPropertyBlock(block);
             block.SetColor("_BaseColor", c);
             block.SetColor("_EmissionColor", c * (off ? 0f : 1.6f));
             screen.SetPropertyBlock(block);
-            if (glow != null) glow.intensity = off ? 0f : level * 0.8f;
+            if (glow != null) glow.intensity = off ? 0f : level * (urgent ? 1.1f : 0.8f);
         }
 
-        void Interloper(string[] lines) => Dialogue.TriggerSay(lines, speakerName, false);
+        /// <summary>
+        /// Whether a hint is out of date: you've already done what it's about. Matched by its question, so it still
+        /// works with the questions as they're set in the Inspector.
+        /// </summary>
+        static bool HintDone(string question)
+        {
+            string q = (question ?? "").ToLowerInvariant();
+            bool T(string id) => Inventory.IsTaken(id);
+            if (q.Contains("master key")) return T("master_key");
+            if (q.Contains("supervisor")) return T("master_key") || DoorLock.All.Exists(d => d != null && d.IsOpen && (d.requiredItem == "gold_key" || d.requiredItem == "silver_key"));
+            if (q.Contains("silver") || q.Contains("gold")) return T("silver_key") && T("gold_key");
+            if (q.Contains("keycard")) return T("keycard");
+            if (q.Contains("lewy")) return T("lewy_key");
+            if (q.Contains("conference")) return Lever.IsPulled;
+            if (q.Contains("private office")) return Keypad.Solved;
+            return false;
+        }
+
+        void Interloper(string[] lines)
+        {
+            // Once the Master Key is gone from his desk, the Supervisor is pressing down on everything. Even this line.
+            float amount = 0f;
+            if (MasterKeyEvent.KeyTaken && !RealityEssenceQuest.HoldingEssenceStep)
+                amount = RealityEssenceQuest.Current >= RealityEssenceQuest.Step.DoorOpen ? 0.05f : 0.08f + 0.04f * Mathf.Max(0, RealityDistortion.Stage);
+            else if (RealityEssenceQuest.HoldingEssenceStep)
+                amount = 0.05f;   // the Essence is pulling things apart: he's breaking up, but you can still follow him
+            if (amount > 0f)
+            {
+                lines = Corrupt(lines, amount);
+                GameAudio.Static(transform.position, 0.6f, 0.25f);
+            }
+            Dialogue.TriggerSay(lines, speakerName, false);
+        }
+
+        static readonly string Glitch = "#%&*/\\|=+?";
+        static readonly string[] Keep = { "door", "three", "essence", "key", "maintenance", "exit", "times" };
+
+        /// <summary>His words breaking up: letters scrambled, words cut off or stuttered. The important ones always get through.</summary>
+        static string[] Corrupt(string[] lines, float amount)
+        {
+            var result = new string[lines.Length];
+            for (int l = 0; l < lines.Length; l++)
+            {
+                var words = lines[l].Split(' ');
+                for (int w = 0; w < words.Length; w++)
+                {
+                    string word = words[w];
+                    string lower = word.ToLowerInvariant();
+                    bool keep = word.Length < 3;
+                    foreach (var k in Keep) if (lower.Contains(k)) keep = true;
+                    if (keep || Random.value > amount) continue;
+                    float kind = Random.value;
+                    if (kind < 0.45f)
+                    {
+                        var c = word.ToCharArray();
+                        int n = Mathf.Max(1, c.Length / 3);
+                        for (int i = 0; i < n; i++) { int at = Random.Range(0, c.Length); if (char.IsLetter(c[at])) c[at] = Glitch[Random.Range(0, Glitch.Length)]; }
+                        words[w] = new string(c);
+                    }
+                    else if (kind < 0.75f) words[w] = word.Substring(0, 1) + "-" + word.Substring(0, 1) + "-" + word;
+                    else words[w] = "--";
+                }
+                result[l] = string.Join(" ", words);
+            }
+            return result;
+        }
 
         static IEnumerator Quiet()
         {
